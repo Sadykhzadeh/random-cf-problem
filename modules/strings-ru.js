@@ -30,6 +30,7 @@ export default {
     matchingOne: "Подходит {count} задача.",
     skipLabel: "Без решённых",
     handlesPlaceholder: "ваш хендл или несколько",
+    none: "нет",
     skipTried: "И без задач, которые они пытались решить",
     loadingHandles: "Загружаю посылки {handles}...",
     skipping: "Пропускаю {count} задач, решённых {handles}.",

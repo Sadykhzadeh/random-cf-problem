@@ -29,6 +29,7 @@ export default {
     matchingOne: "{count} problem matches.",
     skipLabel: "Skip solved by",
     handlesPlaceholder: "your handle, or several",
+    none: "none",
     skipTried: "Also skip problems they tried",
     loadingHandles: "Loading the submissions of {handles}...",
     skipping: "Skipping {count} problems solved by {handles}.",

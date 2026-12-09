@@ -64,3 +64,10 @@ test("a failed copy of the drawn-lately list says it is the list that was not co
     assert.equal(en.copyListFailed, "Could not copy the list.")
     assert.equal(ru.copyListFailed, "Не удалось скопировать список.")
 })
+
+test("no placeholder in the page is a word that only one language reads", () => {
+    const html = read("index.html")
+    for (const [, placeholder] of html.matchAll(/placeholder="([^"]*)"/g)) {
+        assert.ok(placeholder === "A B C" || !/[a-z]/i.test(placeholder), `placeholder "${placeholder}" is text the Russian page would show in English`)
+    }
+})

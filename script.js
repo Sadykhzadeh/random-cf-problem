@@ -169,6 +169,8 @@ for (const [id, key] of [
 byId("copyLink").title = text.copyHint
 if (!nameEl.querySelector("a")) nameEl.textContent = text.intro
 byId("handles").placeholder = text.handlesPlaceholder
+byId("until").placeholder = text.none
+byId("setLimit").placeholder = text.none
 byId("start").title = text.generateHint
 for (const link of document.querySelectorAll("#langs a[data-lang]")) {
     if (link.dataset.lang === lang) link.setAttribute("aria-current", "true")
