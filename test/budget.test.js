@@ -55,10 +55,12 @@ import { firstLoad, root } from "./support/walk.js"
 // contests begun before the UTC day, adds about 40 raw and 12 gzip to both.
 // The touch-screen block of the stylesheet (a 36px row for the small buttons,
 // links and labels, and bigger boxes) adds about 740 raw and 190 gzip to both.
+// A link to the problem of the day that names no settings reading the defaults, not
+// the remembered ones, adds about 75 raw and 22 gzip to both.
 // Raise these only with a reason of the same kind.
 const LIMITS = {
-    en: { raw: 109800, gzip: 33870 },
-    ru: { raw: 112360, gzip: 34610 },
+    en: { raw: 109880, gzip: 33900 },
+    ru: { raw: 112440, gzip: 34640 },
 }
 
 const firstVisit = (language) => {

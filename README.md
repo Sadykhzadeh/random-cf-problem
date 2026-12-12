@@ -33,7 +33,8 @@ skipping the ones you have already solved.
   problem on screen when you get stuck.
 - "Today's problem" draws one problem for the UTC day from the settings'
   pool, so everyone gets the same one that day; `?daily=1` in the address
-  opens it. The pool is the problems of contests that began before the UTC
+  opens it, from the default pool when the address names no settings, not the
+  ones this browser remembers. The pool is the problems of contests that began before the UTC
   day did, so a contest that appears in the list during the day does not
   change the pick. It does not change the draws, which keep their own rounds.
 - Counts the UTC days in a row the problem of the day was opened, shown beside
@@ -109,7 +110,7 @@ skipping the ones you have already solved.
 | `skip` | `skip=tourist,jiangly` | skip what these handles solved |
 | `tried` | `tried=1` | also skip what they tried |
 | `hide` | `hide=1` | hide the drawn problem's topics |
-| `daily` | `daily=1` | open today's problem, from the settings' pool for the UTC day |
+| `daily` | `daily=1` | open today's problem, from the settings' pool for the UTC day (the default pool when the link names no settings) |
 | `lang` | `lang=ru` | `en` or `ru`; remembered |
 | `set` | `set=1520F2,4A` | the problems of a practice set, by contest and letter; a numbered index is joined by a dash, as in `set=921-14` |
 | `shape` | `shape=flat` | the practice set is flat (problems at random from the range) rather than rising |

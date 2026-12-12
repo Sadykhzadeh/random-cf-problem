@@ -185,3 +185,29 @@ test("a visit with saved ticks for its set shows the set with them ticked", asyn
     assert.equal(first.children[0].checked, true, "1520F2 is ticked")
     assert.equal(second.children[0].checked, false, "4A is not")
 })
+
+// A link the page writes names every setting that is not at its default, so one
+// that says daily=1 and nothing else is the day's problem from the default pool.
+// Opened in a browser that remembers other settings it drew from those, and its
+// owner and the person sent the link saw two different "problems of the day".
+test("a link with daily=1 and no settings uses the default pool, not the remembered settings", async () => {
+    const remembered = { "random-cf-problem:settings": JSON.stringify({ min: "2000", max: "2400", tags: ["dp"] }) }
+    await loadPage("?daily=1", remembered)
+    assert.equal(byId("min_num").value, "")
+    assert.equal(byId("max_num").value, "")
+    assert.deepEqual(byId("form").elements.mode.value, "all")
+})
+
+test("a link that says nothing of the settings still takes the remembered ones", async () => {
+    const remembered = { "random-cf-problem:settings": JSON.stringify({ min: "2000", max: "2400" }) }
+    await loadPage("?lang=en", remembered)
+    assert.equal(byId("min_num").value, "2000")
+    assert.equal(byId("max_num").value, "2400")
+})
+
+test("a link with daily=1 and settings of its own takes those", async () => {
+    const remembered = { "random-cf-problem:settings": JSON.stringify({ min: "2000", max: "2400" }) }
+    await loadPage("?daily=1&min=1200&max=1400", remembered)
+    assert.equal(byId("min_num").value, "1200")
+    assert.equal(byId("max_num").value, "1400")
+})

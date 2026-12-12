@@ -1166,7 +1166,8 @@ function saveSettings() {
     }, 250)
 }
 
-applySettings(readParams(window.location.search) ?? storedSettings() ?? DEFAULTS)
+// A daily link that names no settings means the defaults.
+applySettings(readParams(window.location.search) ?? (dailyOn ? null : storedSettings()) ?? DEFAULTS)
 showTopicsSummary()
 showMatching()
 saveSettings()
