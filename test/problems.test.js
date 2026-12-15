@@ -225,6 +225,11 @@ test("handles are split on commas and spaces, once each, five at most", () => {
     assert.deepEqual(parseHandles(""), { handles: [], dropped: 0 })
 })
 
+test("a profile link with no handle in it stands for no handle", () => {
+    assert.deepEqual(parseHandles("codeforces.com/profile/ https://codeforces.com/profile?x=1 jiangly"),
+        { handles: ["jiangly"], dropped: 0 })
+})
+
 test("a profile link stands for its handle", () => {
     assert.deepEqual(parseHandles("https://codeforces.com/profile/tourist, codeforces.com/profile/Um_nik/").handles,
         ["tourist", "Um_nik"])
