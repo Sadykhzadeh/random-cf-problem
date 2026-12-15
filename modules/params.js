@@ -39,10 +39,7 @@ const solvers = (value) => {
 
 // The known divisions among those given, as a list or as a comma-separated
 // text, each once and in the order of DIVISIONS.
-const divisions = (value) => {
-    const given = Array.isArray(value) ? value : String(value ?? "").split(",")
-    return DIVISIONS.filter((division) => given.includes(division))
-}
+const divisions = (value) => DIVISIONS.filter((division) => (Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/)).includes(division))
 
 // The problem letters among those given, as a list or as text separated by
 // commas or spaces; each once, in alphabetical order, in capitals.
