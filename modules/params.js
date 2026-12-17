@@ -84,18 +84,13 @@ const count = (value) => {
     return /^\d{1,3}$/.test(text) && Number(text) > 0 ? String(Number(text)) : ""
 }
 
-const minutes = (value) => {
-    const text = String(value ?? "").trim()
-    return /^\d{1,3}$/.test(text) && Number(text) > 0 ? String(Number(text)) : ""
-}
-
 export const readSetForm = (search) => {
     const params = new URLSearchParams(search)
     return {
         count: count(params.get("count")),
         from: rating(params.get("from")),
         to: rating(params.get("to")),
-        minutes: minutes(params.get("minutes")),
+        minutes: count(params.get("minutes")),
         noSeen: params.get("noseen") === "1",
     }
 }
@@ -113,7 +108,7 @@ export const writeParams = (settings, lang, { set = "", shape = "rising", daily 
     if (count(form.count) && count(form.count) !== "5") params.set("count", count(form.count))
     if (rating(form.from)) params.set("from", rating(form.from))
     if (rating(form.to)) params.set("to", rating(form.to))
-    if (minutes(form.minutes)) params.set("minutes", minutes(form.minutes))
+    if (count(form.minutes)) params.set("minutes", count(form.minutes))
     if (form.noSeen) params.set("noseen", "1")
     if (rating(settings.min)) params.set("min", rating(settings.min))
     if (rating(settings.max)) params.set("max", rating(settings.max))
