@@ -101,7 +101,7 @@ skipping the ones you have already solved.
 | `since` | `since=2019` | contests held in that year or later |
 | `until` | `until=2021` | contests held in that year or earlier |
 | `solved` | `solved=5000` | problems solved by at least this many people |
-| `div` | `div=2,edu` | rounds for these divisions: `1`, `2`, `3`, `4`, `edu` or `global` |
+| `div` | `div=2,edu` | rounds for these divisions: `1`, `2`, `3`, `4`, `edu` or `global`, in capitals or not |
 | `letter` | `letter=A,C` | problems indexed with these letters |
 | `tags` | `tags=dp,graphs` | topics, as Codeforces names them |
 | `any` | `any=1` | any of the topics rather than all of them |

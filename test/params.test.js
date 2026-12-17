@@ -120,6 +120,10 @@ test("the divisions are kept in the order of the page, and unknown ones are drop
     assert.equal(readParams("?div=1,2") === null, false, "a link with only divisions carries settings")
 })
 
+test("a division typed in capitals is still read, as the letters and the language are", () => {
+    assert.deepEqual(readParams("?div=EDU,Global,2").divisions, ["2", "edu", "global"])
+})
+
 test("a division typed with spaces around it is still read, as letters and tags are", () => {
     assert.deepEqual(readParams("?div=1, 2").divisions, ["1", "2"])
     assert.deepEqual(readParams("?div=%202%20,edu").divisions, ["2", "edu"])
