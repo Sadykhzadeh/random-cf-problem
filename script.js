@@ -592,6 +592,9 @@ const loadContestsModule = () => {
     contestsModule ??= import("./modules/contests.js").then((lib) => {
         contestsLib = lib
         return lib
+    }, (error) => {
+        contestsModule = null
+        throw error
     })
     return contestsModule
 }
