@@ -433,20 +433,19 @@ byId("dailyButton").addEventListener("click", showDaily)
 // The handle-skip code is in its own module, loaded with the first handle
 // that is skipped; a visit without one never downloads it. Nothing reads
 // skipLib before loadSkips has awaited it.
-let skipLib = null
-let skipModule = null
-const loadSkipModule = () => {
-    skipModule ??= import("./modules/skip.js").then((lib) => {
-        skipLib = lib
-        pruneSolved().catch(() => {})
-        return lib
-    }, (error) => {
-        // A download that failed is tried again by the next call.
-        skipModule = null
+const once = (load) => {
+    let kept
+    return () => (kept ??= load().catch((error) => {
+        kept = null
         throw error
-    })
-    return skipModule
+    }))
 }
+let skipLib = null
+const loadSkipModule = once(() => import("./modules/skip.js").then((lib) => {
+    skipLib = lib
+    pruneSolved().catch(() => {})
+    return lib
+}))
 
 // What the handles in "Skip solved by" have solved. user.status returns
 // every submission a handle ever made - 3.2 MB for tourist - so only a
@@ -587,17 +586,10 @@ let divisionsOfContest = null
 // The contest code is in its own module, loaded with the first contest read.
 // Nothing reads it before loadContestStarts() has awaited it.
 let contestsLib = null
-let contestsModule = null
-const loadContestsModule = () => {
-    contestsModule ??= import("./modules/contests.js").then((lib) => {
-        contestsLib = lib
-        return lib
-    }, (error) => {
-        contestsModule = null
-        throw error
-    })
-    return contestsModule
-}
+const loadContestsModule = once(() => import("./modules/contests.js").then((lib) => {
+    contestsLib = lib
+    return lib
+}))
 
 function tellDivisions() {
     divisionsOfContest = packedContests && contestsLib.unpackContestDivisions(packedContests, problemset?.problems)
@@ -1312,9 +1304,9 @@ const practiceHost = {
     },
 }
 
+const mountPractice = once(() => import("./modules/practice-panel.js").then((panel) => panel.mountPractice(practiceHost)))
 function openPractice() {
-    practice ??= import("./modules/practice-panel.js").then((panel) => panel.mountPractice(practiceHost))
-    return practice
+    return (practice = mountPractice())
 }
 
 for (const type of ["pointerdown", "focusin"]) {
