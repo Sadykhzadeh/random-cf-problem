@@ -326,6 +326,18 @@ export const mountPractice = (host) => {
         untickAll.hidden = !ticked
     }
 
+    // Another tab's ticks are taken over as it makes them; otherwise the next
+    // tick here would write this tab's older ones over them.
+    window.addEventListener("storage", ({ key }) => {
+        if (key !== TICKS_KEY && key !== RECENT_SETS_KEY) return
+        done = ticksOf(readTicks(), encodeSet(setIds))
+        setFound.forEach((problem, row) => {
+            byId("setList").children[row].querySelector("input").checked = done.includes(idKey(problem))
+        })
+        showProgress()
+        showRecentSets()
+    })
+
     // The set on screen, with what it says about itself: its size, unless a
     // note replaces that, and how many of its problems the list no longer has.
     function render(note) {

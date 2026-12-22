@@ -113,3 +113,12 @@ test("a set opened from a link with handles says its size once it is shown, what
         assert.equal(status(page), "2 problems.")
     }
 })
+
+test("a tick in one tab keeps the ticks another tab has made on the same set", async () => {
+    const page = await openSet("?set=1520F2,4A,10B")
+    page.elsewhere("ticks", [{ key: "1520F2,4A,10B", done: ["4A"], at: 5 }])
+    assert.deepEqual(boxes(page).map((box) => box.checked), [false, true, false])
+    assert.equal(page.byId("setProgress").textContent, "1 of 3 done")
+    boxes(page)[0].click()
+    assert.deepEqual(page.read("ticks")[0].done, ["4A", "1520F2"])
+})
