@@ -403,18 +403,32 @@ byId("refreshData").addEventListener("click", async () => {
 
 loadProblemset().catch(showListFailure)
 
+// A draw and the problem of the day both wait for lists, and either can be
+// asked for while the other waits. The card belongs to the one asked for last,
+// so each checks that it is still that one before it touches the card.
+let turn = 0
+function takeTurn() {
+    const mine = ++turn
+    return () => mine === turn
+}
+
 async function showDaily() {
+    const isLatest = takeTurn()
+    const report = (message) => {
+        if (isLatest()) showMessage(message)
+    }
     dailyOn = true
     drawStarted = true
     showMessage(text.searching)
     try {
         const { todaysProblem, streakAfter } = await import("./modules/daily.js")
         await todaysProblem({
-            prepare: () => readyProblems(showMessage),
+            prepare: () => readyProblems(report),
             starts: loadContestStarts,
             filter: readFilter,
-            none: (settings) => showMessage(noneText(settings)),
+            none: (settings) => report(noneText(settings)),
             show: (problem, day) => {
+                if (!isLatest()) return
                 const streak = streakAfter(readStored(DAILY_KEY), day)
                 saveStored(DAILY_KEY, streak)
                 showProblem(problem, day, streak.count)
@@ -422,7 +436,7 @@ async function showDaily() {
         })
     } catch (error) {
         console.error(error)
-        showMessage(errorText(error))
+        report(errorText(error))
     } finally {
         saveSettings()
     }
@@ -1079,6 +1093,10 @@ byId("form").addEventListener("submit", async (event) => {
     // Disabling the focused field or button drops the focus to the page
     // when the draw has to wait, so it is put back afterwards.
     const focused = document.activeElement
+    const isLatest = takeTurn()
+    const report = (message) => {
+        if (isLatest()) showMessage(message)
+    }
     drawStarted = true
     disableAll()
     showMessage(text.searching)
@@ -1090,7 +1108,8 @@ byId("form").addEventListener("submit", async (event) => {
     }
 
     try {
-        const all = await readyProblems(showMessage)
+        const all = await readyProblems(report)
+        if (!isLatest()) return
         const filter = readFilter()
         const problems = matchingProblems(all, filter)
 
@@ -1110,7 +1129,7 @@ byId("form").addEventListener("submit", async (event) => {
         // fetch rejects outright on a network failure; the card says what
         // went wrong rather than staying on "Looking for a problem...".
         console.error(error)
-        showMessage(errorText(error))
+        report(errorText(error))
     } finally {
         revealResult()
         // Whatever happened on the way, the form is usable again.

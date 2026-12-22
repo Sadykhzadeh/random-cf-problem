@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import strings from "../modules/strings-en.js"
-import { openPage, until } from "./support/page.js"
+import { PROBLEMS, openPage, pause, until } from "./support/page.js"
 
 // What the page does when it is used: script.js run on the page's own markup,
 // with Codeforces answered from fixtures (see support/page.js).
@@ -51,4 +51,41 @@ test("a draw skips what the handle has solved and names the handle when that is 
     await until(() => page.byId("handlesStatus").textContent === "Skipping 1 problem solved by tourist.")
     await draw(page)
     assert.equal(page.byId("name").textContent, "Every problem these settings match is solved by tourist.")
+})
+
+// Holds an answer back until the test lets it go.
+const held = (answer) => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    return { answer: () => gate.then(answer), release }
+}
+
+const contests = () => ({ status: "OK", result: PROBLEMS.map(({ contestId: id }) => ({ id, name: `Codeforces Round ${id}`, startTimeSeconds: 1600000000 })) })
+
+test("a draw made while the problem of the day waits for the contest dates keeps the card", async () => {
+    const dates = held(contests)
+    const page = await openPage("", { answers: { "contest.list": dates.answer } })
+    page.byId("dailyButton").click()
+    await until(() => page.calls.some((url) => url.includes("contest.list")))
+    await draw(page)
+    const problem = page.byId("name").textContent
+    assert.ok(drawn(page))
+    dates.release()
+    await pause(30)
+    assert.equal(page.byId("name").textContent, problem)
+    assert.equal(page.byId("dailyMark").hidden, true)
+    assert.equal(page.read("daily"), null, "the day's problem was not opened, so it is not in the streak")
+})
+
+test("the problem of the day asked for while a draw waits is the one shown and kept in the address", async () => {
+    const list = held(() => ({ status: "OK", result: { problems: PROBLEMS } }))
+    const page = await openPage("", { answers: { "problemset.problems": list.answer } })
+    page.byId("start").click()
+    page.byId("dailyButton").click()
+    list.release()
+    await until(() => !page.byId("dailyMark").hidden && !page.byId("start").disabled)
+    await pause(30)
+    assert.equal(page.byId("dailyMark").hidden, false)
+    assert.equal(page.read("recent"), null, "the draw that was given up is not in the history")
+    assert.match(page.location.search, /daily=1/)
 })
