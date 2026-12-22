@@ -36,7 +36,8 @@ skipping the ones you have already solved.
   opens it, from the default pool when the address names no settings, not the
   ones this browser remembers. The pool is the problems of contests that began before the UTC
   day did, so a contest that appears in the list during the day does not
-  change the pick. It does not change the draws, which keep their own rounds.
+  change the pick, and a problem that one visitor's copy of the list lacks
+  changes it only when that problem is the pick. It does not change the draws, which keep their own rounds.
 - Counts the UTC days in a row the problem of the day was opened, shown beside
   its date. The count is kept in this browser only; a day missed starts it
   again at one.
@@ -158,7 +159,8 @@ when nothing is kept, when the newest 300 do not reach back to the part that
 was, and every three days. In a tab left open longer, either is fetched
 again behind the next draw. The start times and divisions from `contest.list`, which
 date the contests and tell parallel rounds apart, are fetched only when a year
-(`since` or `until`), a division or a handle is given, and kept for a day.
+(`since` or `until`), a division or a handle is given or the problem of the day
+is opened, and kept for a day in the same way.
 Calls to the API are spaced two seconds apart, as Codeforces asks. A call
 refused for the rate limit, or by a busy gateway, is made once more after the
 next two seconds.

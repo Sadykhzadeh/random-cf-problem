@@ -5,7 +5,7 @@ export const LANGUAGES = ["en", "ru"]
 // A ?lang= in the address wins, then the choice remembered from last time,
 // then the browser's own preference; English for anyone else.
 export const pickLanguage = (search, stored, preferred = []) => {
-    const fromUrl = new URLSearchParams(search).get("lang")
+    const fromUrl = new URLSearchParams(search).get("lang")?.toLowerCase()
     if (LANGUAGES.includes(fromUrl)) return fromUrl
     if (LANGUAGES.includes(stored)) return stored
     for (const tag of preferred) {

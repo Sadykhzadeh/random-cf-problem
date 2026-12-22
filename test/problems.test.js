@@ -81,6 +81,13 @@ test("a problem whose tags are not a list reads back with none", () => {
     assert.deepEqual(unpackProblemset([[4, "A", "Watermelon", 800, null, 3]])[0].tags, [])
 })
 
+test("a problem without a contest, a letter or a name is left out, and the others are still read", () => {
+    const [whole] = result.problems
+    const { contestId, ...homeless } = whole
+    const packed = packProblemset({ problems: [homeless, { ...whole, index: undefined }, { ...whole, name: null }, null, whole] })
+    assert.deepEqual(unpackProblemset(packed).map((p) => p.name), [whole.name])
+})
+
 test("anything that is not a packed problemset is refused", () => {
     assert.equal(unpackProblemset(null), null)
     assert.equal(unpackProblemset({ problems: [] }), null)
@@ -302,6 +309,16 @@ test("a problem solved in the parallel round counts, a namesake elsewhere does n
         { contestId: 1950, index: "A", name: "Far Apart", rating: 1400 }), false, "no start times, no match")
 })
 
+// Ratings come days after a round, while a saved history is read again every
+// three days, so for a while it holds no rating for a problem the list has one for.
+test("a problem solved in the parallel round before it was rated counts once the list rates it", () => {
+    const solved = [{ solved: ["1972|C"], tried: [], names: [["Shared", [[1972, null, 1714487700]]]] }]
+    const skip = makeSkip(solved, { starts: new Map([[1967, 1714487700], [1970, 1714400000]]) })
+    assert.equal(skip({ contestId: 1967, index: "A", name: "Shared", rating: 1500 }), true)
+    assert.equal(skip({ contestId: 1967, index: "B", name: "Other", rating: 1500 }), false)
+    assert.equal(skip({ contestId: 1970, index: "A", name: "Shared", rating: 1500 }), false, "a neighbour that started at another time is told apart by the rating")
+})
+
 test("a namesake seven contests away counts as the parallel round, one eight away does not", () => {
     const mirror = makeSkip([{ solved: ["566|X"], tried: [], names: [["Matching Names", [[566, 2300, null]]]] }])
     assert.equal(mirror({ contestId: 559, index: "F", name: "Matching Names", rating: 2300 }), true)
@@ -461,6 +478,16 @@ test("a contest whose start time is not a number is left out when packed", () =>
     assert.deepEqual(packed, [[2, 1700000000, "2"]])
 })
 
+test("a contest listed without its number is left out, and the others are still read", () => {
+    const packed = packContestStarts([
+        { name: "Codeforces Round 1 (Div. 2)", startTimeSeconds: 1700000000 },
+        null,
+        { id: 2, name: "Codeforces Round 2 (Div. 2)", startTimeSeconds: 1700000000 },
+    ])
+    assert.deepEqual([...unpackContestStarts(packed)], [[2, 1700000000]])
+    assert.deepEqual([...unpackContestDivisions(packed)], [[2, ["2"]]])
+})
+
 test("a contest name says which divisions it is for", () => {
     assert.deepEqual(contestDivisions("Codeforces Round 942 (Div. 1)"), ["1"])
     assert.deepEqual(contestDivisions("Codeforces Round 1131 (Div. 3)"), ["3"])
@@ -469,7 +496,8 @@ test("a contest name says which divisions it is for", () => {
     // Rated for Div. 2 is what Educational rounds say, and they are a kind of their own.
     assert.deepEqual(contestDivisions("Educational Codeforces Round 196 (Rated for Div. 2)"), ["edu"])
     assert.deepEqual(contestDivisions("Codeforces Global Round 27"), ["global"])
-    assert.deepEqual(contestDivisions("Codeforces Round 1 (Div. 2, based on Global Round 2)"), ["2"], "a division in the name wins")
+    assert.deepEqual(contestDivisions("Codeforces Global Round 31 (Div. 1 + Div. 2)"), ["1", "2", "global"], "the later Global rounds name their divisions too")
+    assert.deepEqual(contestDivisions("Codeforces Round 1 (Div. 2, based on Global Round 2)"), ["2"], "a round based on a Global one is not one")
     assert.deepEqual(contestDivisions("Codeforces Round 5 (Based on Some Cup)"), [], "a cup names none")
     assert.deepEqual(contestDivisions(undefined), [])
 })
@@ -489,6 +517,7 @@ test("of two parallel rounds, the one that lists the shared problems counts for 
         { id: 1973, name: "Codeforces Round 943 (Div. 3)", startTimeSeconds: 1714500000 },
         { id: 1974, name: "Educational Codeforces Round 1 (Rated for Div. 2)", startTimeSeconds: 1714487700 },
         { id: 1975, name: "Codeforces Global Round 1", startTimeSeconds: 1714487700 },
+        { id: 1976, name: "Codeforces Global Round 31 (Div. 1 + Div. 2)", startTimeSeconds: 1714487700 },
         { id: 2300, name: "Codeforces Round 9 (Div. 4)" },
     ]
     // 1972 keeps the two problems only Div. 2 had; the rest of its round is under 1967.
@@ -499,7 +528,7 @@ test("of two parallel rounds, the one that lists the shared problems counts for 
     const packed = JSON.parse(JSON.stringify(packContestStarts(contests)))
     const divisions = unpackContestDivisions(packed, problems)
     assert.deepEqual([...divisions], [
-        [1967, ["1", "2"]], [1972, ["2"]], [1973, ["3"]], [1974, ["edu"]], [1975, ["global"]],
+        [1967, ["1", "2"]], [1972, ["2"]], [1973, ["3"]], [1974, ["edu"]], [1975, ["global"]], [1976, ["1", "2", "global"]],
     ])
     assert.equal(unpackContestDivisions(null, problems), null)
     assert.equal(unpackContestDivisions([[1967, 1714487700]], problems), null, "a copy kept before divisions were")

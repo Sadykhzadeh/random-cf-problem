@@ -49,68 +49,43 @@ import { practiceMessages } from "./practice-strings.js"
 const byId = (id) => document.getElementById(id)
 
 const TICKS_KEY = "random-cf-problem:ticks"
-
-// Ticks are kept in localStorage; when it is missing or unreadable there are
-// none, and a tick made then is simply not remembered.
-function readTicks() {
-    try {
-        return unpackTicks(JSON.parse(localStorage.getItem(TICKS_KEY)))
-    } catch {
-        return []
-    }
-}
-
-const everyTick = () => readTicks().flatMap((entry) => entry.done)
-
-function writeTicks(entries) {
-    try {
-        localStorage.setItem(TICKS_KEY, JSON.stringify(entries))
-        return true
-    } catch {
-        // Remembering the ticks is a convenience, not a requirement.
-        return false
-    }
-}
-
 const SESSION_KEY = "random-cf-problem:session"
-
-// A timed session is kept with the time it has spent, so it survives a reload. Only one
-// is kept, for the set it was started on.
-function readSession() {
-    try {
-        return JSON.parse(localStorage.getItem(SESSION_KEY))
-    } catch {
-        return null
-    }
-}
-
-function writeSession(session) {
-    try {
-        if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session))
-        else localStorage.removeItem(SESSION_KEY)
-    } catch {
-        // Without storage a session lasts for this visit only.
-    }
-}
-
 const RECENT_SETS_KEY = "random-cf-problem:sets"
 
-// The sets built or opened lately, by address. Without storage there is no list.
-function readRecentSets() {
-    try {
-        return unpackRecentSets(JSON.parse(localStorage.getItem(RECENT_SETS_KEY)))
-    } catch {
-        return []
+// What the practice set remembers, in localStorage: the ticks of every set, the
+// one timed session, kept with the time it has spent so it survives a reload,
+// and the addresses of the sets built or opened lately. Where the browser keeps
+// nothing, because storage is blocked or full, it is remembered for this visit
+// instead, so a set still works until the page is closed. A write says whether
+// it will outlast the visit.
+const openStore = () => {
+    const unsaved = new Map()
+    const read = (key) => {
+        if (unsaved.has(key)) return unsaved.get(key)
+        try {
+            return JSON.parse(localStorage.getItem(key))
+        } catch {
+            return null
+        }
     }
-}
-
-function writeRecentSets(keys) {
-    try {
-        localStorage.setItem(RECENT_SETS_KEY, JSON.stringify(keys))
-        return true
-    } catch {
-        // The list is a convenience, not a requirement.
-        return false
+    const write = (key, value) => {
+        try {
+            if (value === null) localStorage.removeItem(key)
+            else localStorage.setItem(key, JSON.stringify(value))
+            unsaved.delete(key)
+            return true
+        } catch {
+            unsaved.set(key, value)
+            return false
+        }
+    }
+    return {
+        readTicks: () => unpackTicks(read(TICKS_KEY)),
+        writeTicks: (entries) => write(TICKS_KEY, entries),
+        readSession: () => read(SESSION_KEY),
+        writeSession: (session) => write(SESSION_KEY, session),
+        readRecentSets: () => unpackRecentSets(read(RECENT_SETS_KEY)),
+        writeRecentSets: (keys) => write(RECENT_SETS_KEY, keys),
     }
 }
 
@@ -120,10 +95,26 @@ const ratingField = (id, fallback) => {
     return Number.isFinite(value) ? Math.min(3800, Math.max(0, value)) : fallback
 }
 
+// Puts new rows in a list. A row is made anew whenever something it shows
+// arrives, so the link, box or button that has the focus gets it back on the
+// new row of the same `data-key`.
+const relist = (list, rows) => {
+    const controls = () => [...list.children].flatMap((row) =>
+        [...row.querySelectorAll("a, input, button")].map((control, place) => ({ control, id: `${row.dataset.key} ${place}` })))
+    const held = controls().find(({ control }) => control === document.activeElement)
+    list.replaceChildren(...rows)
+    if (held) controls().find(({ id }) => id === held.id)?.control.focus()
+}
+
 export const mountPractice = (host) => {
     const { text } = host
     const messages = practiceMessages[host.lang] ?? practiceMessages.en
+    const { readTicks, writeTicks, readSession, writeSession, readRecentSets, writeRecentSets } = openStore()
+    const everyTick = () => readTicks().flatMap((entry) => entry.done)
     let setIds = decodeSet(host.initialSet)
+    // A link whose set has no problem that can be read says so, until a set is
+    // built or opened.
+    const unreadable = host.initialSet && !setIds.length ? messages.setUnreadable : ""
     let setFound = []
     let done = []
     // The timer shows the session of the set on screen, and runs only while
@@ -190,20 +181,18 @@ export const mountPractice = (host) => {
             return
         }
         const merged = mergeProgress({ ticks: readTicks(), sets: readRecentSets() }, incoming)
-        if (!writeTicks(merged.ticks) || !writeRecentSets(merged.sets)) {
-            byId("setStatus").textContent = messages.progressNotSaved
-            return
-        }
-        const note = merged.left
-            ? fill(countText(messages, "progressLeft", merged.left, host.lang), { count: KEPT_SETS, left: merged.left })
-            : messages.progressLoaded
+        const saved = [writeTicks(merged.ticks), writeRecentSets(merged.sets)].every(Boolean)
+        const note = !saved ? messages.progressNotSaved
+            : merged.left
+                ? fill(countText(messages, "progressLeft", merged.left, host.lang), { count: KEPT_SETS, left: merged.left })
+                : messages.progressLoaded
         render(note)
     })
 
     function showRecentSets() {
         const keys = readRecentSets()
         recentBox.hidden = !keys.length
-        recentItems.replaceChildren(...keys.map((key) => {
+        relist(recentItems, keys.map((key) => {
             const ids = decodeSet(key)
             const ticked = doneOf(ids, ticksOf(readTicks(), key)).length
             const open = document.createElement("button")
@@ -212,6 +201,7 @@ export const mountPractice = (host) => {
             open.setAttribute("aria-label", fill(messages.openSetBox, { ids: key }))
             open.addEventListener("click", () => openRecent(key))
             const item = document.createElement("li")
+            item.dataset.key = key
             item.append(key, " ", fill(messages.progress, { done: ticked, total: ids.length }), " ", open)
             return item
         }))
@@ -262,7 +252,10 @@ export const mountPractice = (host) => {
     byId("sessionLine").append(" ", pauseButton)
 
     function showPause() {
+        const focused = document.activeElement === pauseButton
         pauseButton.hidden = !activeSession || timeLeft(activeSession) === 0
+        // The time ran out under the focus: the next thing to press is beside it.
+        if (focused && pauseButton.hidden) byId("startSession").focus()
         pauseButton.textContent = messages[activeSession?.paused ? "resumeTimer" : "pauseTimer"]
     }
 
@@ -299,7 +292,8 @@ export const mountPractice = (host) => {
     }
 
     // The session of the set on screen goes on where it was, if it has not
-    // been dropped; a session for another set is forgotten.
+    // been dropped; a session for another set is forgotten. With no set on
+    // screen, as when the page is opened without one, it is left for its own.
     function resumeSession() {
         const key = encodeSet(setIds)
         const stored = readSession()
@@ -312,7 +306,7 @@ export const mountPractice = (host) => {
             byId("sessionClock").textContent = ""
             showTitle("")
             showPause()
-            if (stored) writeSession(null)
+            if (stored && setIds.length) writeSession(null)
             return
         }
         if (timedKey !== key) follow(session)
@@ -326,6 +320,18 @@ export const mountPractice = (host) => {
         untickAll.hidden = !ticked
     }
 
+    // Another tab's ticks are taken over as it makes them; otherwise the next
+    // tick here would write this tab's older ones over them.
+    window.addEventListener("storage", ({ key }) => {
+        if (key !== TICKS_KEY && key !== RECENT_SETS_KEY) return
+        done = ticksOf(readTicks(), encodeSet(setIds))
+        setFound.forEach((problem, row) => {
+            byId("setList").children[row].querySelector("input").checked = done.includes(idKey(problem))
+        })
+        showProgress()
+        showRecentSets()
+    })
+
     // The set on screen, with what it says about itself: its size, unless a
     // note replaces that, and how many of its problems the list no longer has.
     function render(note) {
@@ -333,8 +339,9 @@ export const mountPractice = (host) => {
         const { found, missing } = list ? resolveSet(list, setIds) : { found: [], missing: [] }
         setFound = found
         done = ticksOf(readTicks(), encodeSet(setIds))
-        byId("setList").replaceChildren(...found.map((problem) => {
+        relist(byId("setList"), found.map((problem) => {
             const item = document.createElement("li")
+            item.dataset.key = idKey(problem)
             const label = `${idKey(problem)}. ${problem.name}`
             const box = document.createElement("input")
             box.type = "checkbox"
@@ -358,7 +365,7 @@ export const mountPractice = (host) => {
         showRecentSets()
         showControls()
         resumeSession()
-        const headline = note ?? (found.length ? fill(countText(messages, "setCountText", found.length, host.lang), { count: found.length }) : "")
+        const headline = note ?? (found.length ? fill(countText(messages, "setCountText", found.length, host.lang), { count: found.length }) : setIds.length ? "" : unreadable)
         const lost = missing.length ? fill(countText(messages, "setMissing", missing.length, host.lang), { count: missing.length }) : ""
         byId("setStatus").textContent = [headline, lost].filter(Boolean).join(" ")
         showProgress()
@@ -411,9 +418,13 @@ export const mountPractice = (host) => {
     // does not have, from the same settings as the set. The ticks and the timer
     // move to the set's new address with it.
     async function swapOut(problem, button) {
+        const focused = document.activeElement === button
         button.disabled = true
         try {
             const all = await host.prepare((message) => { byId("setStatus").textContent = message })
+            // Another set may have been opened, or this problem replaced, while
+            // the lists loaded; then there is nothing left to replace.
+            if (!setIds.some((id) => idKey(id) === idKey(problem))) return render()
             const filter = { ...host.filter(), min: ratingField("setFrom", 800), max: ratingField("setTo", 2000) }
             const matching = matchingProblems(all, filter)
             const pool = byId("skipSeen").checked ? unseenOf(matching, { drawn: host.recent(), done: everyTick() }) : matching
@@ -436,7 +447,10 @@ export const mountPractice = (host) => {
             console.error(error)
             byId("setStatus").textContent = host.errorText(error)
         } finally {
+            // Nothing was replaced, so the button is still there; disabling it
+            // dropped the focus to the page.
             button.disabled = false
+            if (focused && document.activeElement === document.body) button.focus()
         }
     }
 
@@ -457,9 +471,13 @@ export const mountPractice = (host) => {
     // problems among them are ticked.
     byId("checkSubmissions").addEventListener("click", async () => {
         const button = byId("checkSubmissions")
+        const focused = document.activeElement === button
         button.disabled = true
         try {
-            const accepted = acceptedOf(setFound, await host.solvedByHandles())
+            // Another set may have been opened while the handles were read, so
+            // the set to tick is the one on screen once they are.
+            const isSolved = await host.solvedByHandles()
+            const accepted = acceptedOf(setFound, isSolved)
             remember(mergeTicks(done, accepted))
             render(fill(countText(messages, "checkedAccepted", accepted.length, host.lang), { count: accepted.length }))
         } catch (error) {
@@ -467,6 +485,7 @@ export const mountPractice = (host) => {
             byId("setStatus").textContent = host.errorText(error)
         } finally {
             button.disabled = false
+            if (focused && document.activeElement === document.body) button.focus()
         }
     })
 
@@ -498,11 +517,16 @@ export const mountPractice = (host) => {
     if (setIds.length) keepSet(encodeSet(setIds))
     render()
     // A set opened from an address waits for the list as a build does, so a
-    // list that cannot load is said here rather than leaving the set blank.
+    // list that cannot load is said here rather than leaving the set blank. What
+    // else a draw waits for, the handles and the contest dates, the set does not
+    // need: once the list is in, the line belongs to the set.
     if (setIds.length && !host.problems()) {
-        host.prepare((message) => { byId("setStatus").textContent = message }).catch((error) => {
+        const say = (message) => {
+            if (!host.problems()) byId("setStatus").textContent = message
+        }
+        host.prepare(say).catch((error) => {
             console.error(error)
-            byId("setStatus").textContent = host.errorText(error)
+            say(host.errorText(error))
         })
     }
     return { build, render, showControls }
