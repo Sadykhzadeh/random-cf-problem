@@ -459,20 +459,15 @@ const loadSkipModule = once(() => import("./modules/skip.js").then((lib) => {
 
 // When each contest started, so a problem solved in a parallel round is
 // recognised however far apart the two are numbered (see makeSkip), and
-// problems can be drawn from recent contests only. Only needed for either;
-// contest.list is 410 KB of JSON, of which the start times are kept for a
-// day. An older copy is used for this visit and replaced for the next one.
-const CONTESTS_URL = "https://codeforces.com/api/contest.list"
-const STARTS_KEY = new URL("starts.v4.json", window.location.href).href
+// problems can be drawn from recent contests only. Only needed for either, and
+// the code that reads it is in its own module, loaded with the first of them.
+// Nothing reads contestsLib before loadContestStarts() has awaited it.
 let startsLoading = null
 let contestStarts = null
 // Which divisions a contest counts for depends on the problem list as well
 // (see unpackContestDivisions), so they are told again when either arrives.
 let packedContests = null
 let divisionsOfContest = null
-
-// The contest code is in its own module, loaded with the first contest read.
-// Nothing reads it before loadContestStarts() has awaited it.
 let contestsLib = null
 const loadContestsModule = once(() => import("./modules/contests.js").then((lib) => {
     contestsLib = lib
@@ -486,42 +481,18 @@ function tellDivisions() {
 // minute of it; a draw always does.
 let startsFailure = null
 
-async function fetchContestStarts() {
-    const { response, json } = await politeFetch(CONTESTS_URL)
-    if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) {
-        throw apiFailure(response.status, json, text)
-    }
-    const packed = contestsLib.packContestStarts(json.result)
-    const cache = await openCache()
-    if (cache) {
-        cache.put(STARTS_KEY, new Response(JSON.stringify({ savedAt: Date.now(), starts: packed }), {
-            headers: { "Content-Type": "application/json" },
-        })).catch(() => {})
-    }
-    packedContests = packed
-    tellDivisions()
-    return contestsLib.unpackContestStarts(packed)
-}
-
 function loadContestStarts() {
     if (startsLoading) return startsLoading
     startsLoading = (async () => {
         await loadContestsModule()
-        const cache = await openCache()
-        try {
-            const response = cache && await cache.match(STARTS_KEY)
-            const data = response && await response.json()
-            const starts = data && contestsLib.unpackContestStarts(data.starts)
-            if (starts && contestsLib.unpackContestDivisions(data.starts) && Number.isFinite(data.savedAt)) {
-                packedContests = data.starts
-                tellDivisions()
-                if (isStale(data.savedAt, Date.now(), FRESH_FOR)) fetchContestStarts().catch((error) => console.error(error))
-                return starts
-            }
-        } catch {
-            // Unreadable; fetched again below.
-        }
-        return fetchContestStarts()
+        packedContests = await contestsLib.readContests({
+            request: politeFetch,
+            cache: await openCache(),
+            key: new URL("starts.v4.json", window.location.href).href,
+            failure: (response, json) => apiFailure(response.status, json, text),
+        })
+        tellDivisions()
+        return contestsLib.unpackContestStarts(packedContests)
     })()
     // A failed load is not remembered, so the next one tries again.
     startsLoading.then((starts) => {

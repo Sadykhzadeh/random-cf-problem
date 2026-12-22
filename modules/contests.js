@@ -3,6 +3,8 @@
 // so the page loads it only when one of those is asked for (see
 // loadContestStarts in script.js).
 
+import { isStale } from "./problems.js"
+
 // The divisions a contest is for, as its name says: 1 to 4, "edu" for an
 // Educational round, whose "Rated for Div. 2" is not a Div. 2 round, or "global"
 // for a Global round, which names no division. A cup names none.
@@ -62,4 +64,35 @@ export const unpackContestStarts = (packed) => {
         starts.set(item[0], item[1])
     }
     return starts
+}
+
+// How long the contest list is kept.
+const CONTESTS_FRESH_FOR = 24 * 60 * 60 * 1000
+
+// The packed contest list: the cache's copy, or else the one Codeforces gives,
+// which is 410 KB of JSON of which only what packContestStarts keeps is saved.
+// A copy older than a day is used for this visit and replaced for the next one.
+// The page gives its own request (spaced and retried as its other calls are),
+// its cache and the key of the copy, and the error a failed answer makes.
+export const readContests = async ({ request, cache, key, failure }) => {
+    const fetchList = async () => {
+        const { response, json } = await request("https://codeforces.com/api/contest.list")
+        if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) throw failure(response, json)
+        const packed = packContestStarts(json.result)
+        cache?.put(key, new Response(JSON.stringify({ savedAt: Date.now(), starts: packed }), {
+            headers: { "Content-Type": "application/json" },
+        })).catch(() => {})
+        return packed
+    }
+    try {
+        const response = await cache?.match(key)
+        const data = response && await response.json()
+        if (data && unpackContestStarts(data.starts) && unpackContestDivisions(data.starts) && Number.isFinite(data.savedAt)) {
+            if (isStale(data.savedAt, Date.now(), CONTESTS_FRESH_FOR)) fetchList().catch((error) => console.error(error))
+            return data.starts
+        }
+    } catch {
+        // Unreadable; fetched again below.
+    }
+    return fetchList()
 }
