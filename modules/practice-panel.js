@@ -459,7 +459,10 @@ export const mountPractice = (host) => {
         const button = byId("checkSubmissions")
         button.disabled = true
         try {
-            const accepted = acceptedOf(setFound, await host.solvedByHandles())
+            // Another set may have been opened while the handles were read, so
+            // the set to tick is the one on screen once they are.
+            const isSolved = await host.solvedByHandles()
+            const accepted = acceptedOf(setFound, isSolved)
             remember(mergeTicks(done, accepted))
             render(fill(countText(messages, "checkedAccepted", accepted.length, host.lang), { count: accepted.length }))
         } catch (error) {

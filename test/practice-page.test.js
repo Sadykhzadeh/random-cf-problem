@@ -84,3 +84,23 @@ test("a progress file brings its ticks to the set on screen, and one that is not
     assert.deepEqual(boxes(page).map((box) => box.checked), [false, true])
     assert.deepEqual(page.read("sets"), ["1520F2,4A", "10B"])
 })
+
+// Holds an answer back until the test lets it go.
+const held = (answer) => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    return { answer: () => gate.then(answer), release }
+}
+
+test("a set opened while the submissions are read is the one that gets ticked", async () => {
+    const result = PROBLEMS.slice(0, 2).map((problem) => ({ problem, verdict: "OK", creationTimeSeconds: 1 }))
+    const history = held(() => ({ status: "OK", result }))
+    const page = await openSet("?set=1520F2,4A&skip=tourist", {
+        store: { "random-cf-problem:sets": JSON.stringify(["10B,921-14"]) }, answers: { "user.status": history.answer },
+    })
+    page.byId("checkSubmissions").click()
+    page.byId("practice").querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Open the set 10B,921-14").click()
+    history.release()
+    await until(() => boxes(page)[0].checked)
+    assert.deepEqual(page.read("ticks").map(({ key, done }) => [key, done]), [["10B,921-14", ["10B"]]])
+})
