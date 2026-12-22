@@ -501,11 +501,16 @@ export const mountPractice = (host) => {
     if (setIds.length) keepSet(encodeSet(setIds))
     render()
     // A set opened from an address waits for the list as a build does, so a
-    // list that cannot load is said here rather than leaving the set blank.
+    // list that cannot load is said here rather than leaving the set blank. What
+    // else a draw waits for, the handles and the contest dates, the set does not
+    // need: once the list is in, the line belongs to the set.
     if (setIds.length && !host.problems()) {
-        host.prepare((message) => { byId("setStatus").textContent = message }).catch((error) => {
+        const say = (message) => {
+            if (!host.problems()) byId("setStatus").textContent = message
+        }
+        host.prepare(say).catch((error) => {
             console.error(error)
-            byId("setStatus").textContent = host.errorText(error)
+            say(host.errorText(error))
         })
     }
     return { build, render, showControls }

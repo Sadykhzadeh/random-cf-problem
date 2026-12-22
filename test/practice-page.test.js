@@ -104,3 +104,12 @@ test("a set opened while the submissions are read is the one that gets ticked", 
     await until(() => boxes(page)[0].checked)
     assert.deepEqual(page.read("ticks").map(({ key, done }) => [key, done]), [["10B,921-14", ["10B"]]])
 })
+
+test("a set opened from a link with handles says its size once it is shown, whatever becomes of the handles", async () => {
+    for (const answer of [undefined, offline]) {
+        const page = await openSet("?set=1520F2,4A&skip=tourist&since=2019", { answers: answer ? { "user.status": answer, "contest.list": answer } : {} })
+        await until(() => page.calls.some((url) => url.includes("contest.list")))
+        await pause(60)
+        assert.equal(status(page), "2 problems.")
+    }
+})
