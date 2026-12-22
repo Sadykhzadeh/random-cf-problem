@@ -1,7 +1,7 @@
-import { matchingProblems } from "./problems.js"
+import { matchingProblems, problemKey } from "./problems.js"
 
 // The problem of the day: one pick from the filtered pool, the same for
-// everyone on a UTC day given the same filters and list. The day seeds a small
+// everyone on a UTC day given the same filters. The day seeds a small
 // generator, so nothing is stored.
 
 // The UTC date a time falls on, as YYYY-MM-DD.
@@ -25,9 +25,23 @@ export const generator = (seed) => () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
-// The day's problem from the pool, or undefined from an empty one.
-export const dailyProblem = (pool, day) =>
-    pool.length ? pool[Math.floor(generator(seedOf(day))() * pool.length)] : undefined
+// The day's problem from the pool, or undefined from an empty one. Each problem
+// draws its own number for the day and the highest wins, so problems that one
+// visitor's copy of the list has and another's lacks change the pick only when
+// one of them is the winner. A position in the pool would move with every one:
+// the list is kept for a day, and ratings and solve counts change during it.
+export const dailyProblem = (pool, day) => {
+    let highest = -1
+    let picked
+    for (const problem of pool) {
+        const number = generator(seedOf(`${day}|${problemKey(problem)}`))()
+        if (number > highest) {
+            highest = number
+            picked = problem
+        }
+    }
+    return picked
+}
 
 // The streak after opening the day's problem on `day`: the number of UTC days
 // in a row the visitor has opened it, ending on `day`. Opening it again on the
