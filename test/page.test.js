@@ -108,3 +108,14 @@ test("the card is brought into view for the problem of the day and for a range t
     await until(() => card.scrolledTo === 4)
     assert.equal(page.byId("name").textContent, strings.minAboveMax, "the day's problem says the same of the range")
 })
+
+test("opening a bare link to the problem of the day leaves the remembered settings alone until one is changed", async () => {
+    const mine = { min: "2000", max: "2400", tags: ["dp"], mode: "any" }
+    const page = await openPage("?daily=1", { store: { "random-cf-problem:settings": JSON.stringify(mine) } })
+    await until(() => !page.byId("dailyMark").hidden)
+    await until(() => page.location.search === "?lang=en&daily=1")
+    assert.deepEqual(page.read("settings"), mine)
+    page.byId("min_num").enter("1200")
+    await until(() => page.read("settings").min === "1200")
+    assert.equal(page.read("settings").max, "")
+})

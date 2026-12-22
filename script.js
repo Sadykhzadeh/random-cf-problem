@@ -1014,6 +1014,11 @@ function storedSettings() {
     }
 }
 
+// A daily link that names no settings is drawn from the defaults, which are
+// the link's and not the visitor's: until one is changed, the settings
+// remembered from last time stay as they are.
+let linkDefaults = dailyOn && !readParams(window.location.search)
+
 // Rewriting history on every keystroke gets a page throttled by the
 // browser, so this waits for a pause.
 let saveTimer = 0
@@ -1021,11 +1026,8 @@ function saveSettings() {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
         const settings = currentSettings()
-        try {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-        } catch {
-            // See LANG_KEY.
-        }
+        linkDefaults &&= !writeParams(settings)
+        if (!linkDefaults) saveStored(SETTINGS_KEY, settings)
         const practice = { set: practiceSet, shape: shapeValue(), daily: dailyOn, form: setFormValues() }
         const search = writeParams(settings, lang, practice)
         history.replaceState(history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}`)
