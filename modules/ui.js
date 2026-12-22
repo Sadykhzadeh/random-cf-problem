@@ -55,6 +55,19 @@ export const shortcutFor = (event) => {
 }
 
 export { disableAll, enableAll }
+// Runs `work` with the button disabled, so it is not pressed twice. Disabling the
+// button that has the focus drops the focus to the page, so it gets it back.
+export const whileBusy = async (button, work) => {
+    const focused = document.activeElement === button
+    button.disabled = true
+    try {
+        return await work()
+    } finally {
+        button.disabled = false
+        if (focused && document.activeElement === document.body) button.focus()
+    }
+}
+
 // Announces a value once it has settled. `update` waits `delay` ms after the
 // last change before publishing; `commit` publishes at once, for a change or
 // a blur, and drops the wait. The timers are injectable so the timing can be

@@ -12,7 +12,8 @@ import {
     enableAll,
     share,
     sharePayload,
-    shortcutFor
+    shortcutFor,
+    whileBusy
 } from "./modules/ui.js"
 import {
     emptiedBySkips,
@@ -388,18 +389,10 @@ function showListFailure(error) {
     statusEl.hidden = false
 }
 
-byId("refreshData").addEventListener("click", async () => {
-    const button = byId("refreshData")
-    button.disabled = true
+byId("refreshData").addEventListener("click", () => whileBusy(byId("refreshData"), async () => {
     byId("dataSummary").textContent = text.refreshing
-    try {
-        await loadProblemset({ refresh: true })
-    } catch (error) {
-        showListFailure(error)
-    } finally {
-        button.disabled = false
-    }
-})
+    await loadProblemset({ refresh: true }).catch(showListFailure)
+}))
 
 loadProblemset().catch(showListFailure)
 
@@ -609,38 +602,32 @@ byId("handles").addEventListener("input", () => practice?.then((panel) => panel?
 const ratingKey = (handle) =>
     new URL(`${inLanguage("rating.v1")}/${encodeURIComponent(handle.toLowerCase())}.json`, window.location.href).href
 
-byId("useRating").addEventListener("click", async () => {
+byId("useRating").addEventListener("click", () => whileBusy(byId("useRating"), async () => {
     const handle = parseHandles(byId("handles").value).handles[0]
     if (!handle) return
-    const button = byId("useRating")
-    button.disabled = true
-    const lib = await loadSkipModule().catch((error) => {
+    const say = (message) => { byId("handlesStatus").textContent = message }
+    const fail = (error) => {
         console.error(error)
-        byId("handlesStatus").textContent = errorText(error)
-    })
-    if (lib) {
-        await lib.applyRating({
-            handle,
-            request: politeFetch,
-            cache: await openCache(),
-            key: ratingKey(handle),
-            failure: (response, json) => handleFailure(response.status, json, handle, text),
-            text,
-            setRange: (min, max) => {
-                byId("min_num").value = String(min)
-                byId("max_num").value = String(max)
-                saveSettings()
-                showMatching()
-            },
-            say: (message) => { byId("handlesStatus").textContent = message },
-            fail: (error) => {
-                console.error(error)
-                byId("handlesStatus").textContent = errorText(error)
-            },
-        })
+        say(errorText(error))
     }
-    button.disabled = false
-})
+    const lib = await loadSkipModule().catch(fail)
+    await lib?.applyRating({
+        handle,
+        request: politeFetch,
+        cache: await openCache(),
+        key: ratingKey(handle),
+        failure: (response, json) => handleFailure(response.status, json, handle, text),
+        text,
+        setRange: (min, max) => {
+            byId("min_num").value = String(min)
+            byId("max_num").value = String(max)
+            saveSettings()
+            showMatching()
+        },
+        say,
+        fail,
+    })
+}))
 byId("setLimit").addEventListener("input", () => practice?.then((panel) => panel?.showControls()))
 byId("setShape").value = readShape(window.location.search)
 const setForm = readSetForm(window.location.search)
@@ -729,6 +716,7 @@ async function copyText(value) {
     } catch {
         // Not allowed here: the copy command below may still work.
     }
+    const focused = document.activeElement
     const box = document.createElement("textarea")
     box.value = value
     box.readOnly = true
@@ -743,6 +731,7 @@ async function copyText(value) {
         // Nothing was copied.
     }
     box.remove()
+    focused?.focus()
     return copied
 }
 

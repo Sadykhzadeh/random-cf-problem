@@ -180,3 +180,19 @@ test("the focus stays on a draw in the list while what its handle solved comes i
     await until(() => second().querySelector(".solved"))
     assert.equal(page.document.activeElement, second().querySelector("input"))
 })
+
+test("Refresh, Use my rating and Copy link leave the focus on the button that was pressed", async () => {
+    const page = await openPage("?skip=tourist")
+    const press = async (id, done) => {
+        page.byId(id).focus()
+        page.byId(id).click()
+        await until(done, id)
+        await until(() => page.document.activeElement === page.byId(id), `the focus is on ${id}`)
+    }
+    await draw(page)
+    await press("refreshData", () => /updated just now/.test(page.byId("dataSummary").textContent))
+    await press("useRating", () => page.byId("min_num").value === "1400")
+    assert.equal(page.byId("max_num").value, "1800")
+    page.document.execCommand = () => page.document.activeElement.value === drawn(page).href
+    await press("copyLink", () => page.byId("copyStatus").textContent === strings.copied)
+})
