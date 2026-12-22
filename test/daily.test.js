@@ -52,8 +52,36 @@ test("an empty pool has no problem of the day, and the pool itself is not change
 test("a day's problem from a fixed list is the same from one release to the next", () => {
     const pool = Array.from({ length: 40 }, (_, i) => ({ contestId: 100 + i, index: "A", name: `P${i}` }))
     const picks = ["2026-11-18", "2026-11-19", "2026-01-01", "2026-02-14", "2027-07-04"].map((day) => dailyProblem(pool, day).name)
-    assert.deepEqual(picks, ["P20", "P1", "P25", "P35", "P27"])
+    assert.deepEqual(picks, ["P36", "P16", "P11", "P16", "P23"])
     assert.equal(generator(12345)(), 0.9797282677609473)
+})
+
+// The list is kept in the browser for a day, and problems are rated days after
+// their round, so two visitors on one day often hold lists a few problems apart.
+test("a few problems more or less in one visitor's list leave nearly every day's problem the same", () => {
+    const pool = Array.from({ length: 1000 }, (_, i) => ({ contestId: 100 + Math.floor(i / 5), index: "ABCDE"[i % 5], name: `P${i}` }))
+    const older = pool.filter((_, i) => i % 200 !== 7)
+    assert.equal(older.length, 995)
+    let same = 0
+    for (let i = 0; i < 365; i++) {
+        const day = dayKey(Date.UTC(2026, 0, 1 + i))
+        const [now, before] = [dailyProblem(pool, day), dailyProblem(older, day)]
+        if (now === before) same += 1
+        else assert.ok(!older.includes(now), "the pick differs only when the older list lacks it")
+    }
+    assert.ok(same >= 355, `the same on ${same} days of 365`)
+})
+
+test("each problem of the pool is the problem of the day about as often as any other", () => {
+    const pool = Array.from({ length: 10 }, (_, i) => ({ contestId: 1500 + i, index: "A", name: `P${i}` }))
+    const times = new Map(pool.map((problem) => [problem, 0]))
+    for (let i = 0; i < 10000; i++) {
+        const problem = dailyProblem(pool, dayKey(Date.UTC(2026, 0, 1 + i)))
+        times.set(problem, times.get(problem) + 1)
+    }
+    const chi = [...times.values()].reduce((sum, seen) => sum + (seen - 1000) ** 2 / 1000, 0)
+    // 27.88 is the 0.999 point for nine degrees of freedom.
+    assert.ok(chi < 27.88, `chi-square ${chi}`)
 })
 
 test("a pool of one problem is the problem of every day", () => {
