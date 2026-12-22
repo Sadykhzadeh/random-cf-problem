@@ -786,6 +786,15 @@ function saveStored(key, value) {
 let recent = unpackHistory(readStored(RECENT_KEY))
 let round = unpackRound(readStored(ROUND_KEY))
 
+// Another tab's draws and ticks are taken over as it makes them; otherwise the
+// next draw here would write this tab's older history over them.
+window.addEventListener("storage", ({ key }) => {
+    if (key === ROUND_KEY) round = unpackRound(readStored(key))
+    if (key !== RECENT_KEY) return
+    recent = unpackHistory(readStored(key))
+    showRecent()
+})
+
 const whenFormat = new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" })
 
 // With handles to skip, the draws they have solved since are marked.

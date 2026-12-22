@@ -157,3 +157,14 @@ test("a practice set whose code does not download says so, and Build the set ask
         hooks.deregister()
     }
 })
+
+test("a draw in one tab keeps the draws and ticks another tab has made", async () => {
+    const page = await openPage("?max=1000")
+    await until(() => page.byId("matching").textContent === "1 problem matches.")
+    page.elsewhere("round", ["10|B"])
+    page.elsewhere("recent", [{ contestId: 10, index: "B", name: "Mid", rating: 1500, at: 1, done: true }])
+    assert.equal(page.byId("recentList").querySelector("input").checked, true)
+    await draw(page)
+    assert.deepEqual(page.read("recent").map(({ name, done }) => [name, done]), [["Watermelon", false], ["Mid", true]])
+    assert.deepEqual(page.read("round"), ["10|B", "4|A"])
+})
