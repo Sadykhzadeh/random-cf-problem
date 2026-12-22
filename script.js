@@ -471,6 +471,7 @@ const loadSkipModule = once(() => import("./modules/skip.js").then((lib) => {
 // the code that reads it is in its own module, loaded with the first of them.
 // Nothing reads contestsLib before loadContestStarts() has awaited it.
 let startsLoading = null
+let startsReadAt = 0
 let contestStarts = null
 // Which divisions a contest counts for depends on the problem list as well
 // (see unpackContestDivisions), so they are told again when either arrives.
@@ -489,26 +490,31 @@ function tellDivisions() {
 // minute of it; a draw always does.
 let startsFailure = null
 
+function useContests(packed) {
+    packedContests = packed
+    contestStarts = contestsLib.unpackContestStarts(packed)
+    tellDivisions()
+    skipPredicate = null
+    if (skipState.summaries.length) showSkipStatus(), showRecent()
+    showMatching()
+    return contestStarts
+}
+
 function loadContestStarts() {
-    if (startsLoading) return startsLoading
+    if (startsLoading && !isStale(startsReadAt, Date.now(), FRESH_FOR)) return startsLoading
+    startsReadAt = Date.now()
     startsLoading = (async () => {
         await loadContestsModule()
-        packedContests = await contestsLib.readContests({
+        return useContests(await contestsLib.readContests({
             request: politeFetch,
             cache: await openCache(),
             key: new URL("starts.v4.json", window.location.href).href,
             failure: (response, json) => apiFailure(response.status, json, text),
-        })
-        tellDivisions()
-        return contestsLib.unpackContestStarts(packedContests)
+            renewed: useContests,
+        }))
     })()
     // A failed load is not remembered, so the next one tries again.
-    startsLoading.then((starts) => {
-        contestStarts = starts
-        skipPredicate = null
-        if (skipState.summaries.length) showSkipStatus(), showRecent()
-        showMatching()
-    }, (error) => {
+    startsLoading.catch((error) => {
         startsLoading = null
         startsFailure = { error, at: Date.now() }
     })
@@ -1092,6 +1098,8 @@ async function readyProblems(report) {
         // fetched behind this draw, in time for the next one.
         loadSkips()
     }
+    // So are the contest dates; a round newer than them is in no division.
+    if (contestStarts) loadContestStarts().catch((error) => console.error(error))
     // Contest dates are only fetched once a year or a division is asked for. A
     // skip that went without them retries them, and a failure does not stop the draw.
     if (needsContests(readFilter()) && !contestStarts) {

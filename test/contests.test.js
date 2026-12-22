@@ -11,6 +11,7 @@ const PACKED = [[1967, 1714487700, "1"]]
 
 const reading = async (kept, json = { status: "OK", result: ROUND }) => {
     const asked = []
+    const renewed = []
     const packed = await readContests({
         request: async (url) => {
             asked.push(url)
@@ -19,8 +20,9 @@ const reading = async (kept, json = { status: "OK", result: ROUND }) => {
         cache: kept && await cachesOver(kept).open(),
         key: KEY,
         failure: (response, answer) => new Error(answer.comment),
+        renewed: (list) => renewed.push(list),
     })
-    return { packed, asked }
+    return { packed, asked, renewed }
 }
 
 const copy = (hours, starts = [[1, 1600000000, "2"]]) =>
@@ -36,11 +38,13 @@ test("the contest list is asked for once and read from its copy for a day", asyn
     assert.deepEqual((await reading(null)).packed, PACKED, "without a cache the list is only asked for")
 })
 
-test("a copy older than a day is used at once and replaced for the next visit", async () => {
+test("a copy older than a day is used at once and renewed behind the page", async () => {
     const kept = copy(25)
-    const { packed, asked } = await reading(kept)
+    const { packed, asked, renewed } = await reading(kept)
     assert.deepEqual(packed, [[1, 1600000000, "2"]])
     assert.equal(asked.length, 1)
+    await until(() => renewed.length === 1)
+    assert.deepEqual(renewed, [PACKED])
     await until(() => kept.get(KEY).headers.get("Content-Type") === "application/json")
     assert.deepEqual((await reading(kept)).packed, PACKED)
 })

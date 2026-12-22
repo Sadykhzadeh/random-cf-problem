@@ -71,10 +71,11 @@ const CONTESTS_FRESH_FOR = 24 * 60 * 60 * 1000
 
 // The packed contest list: the cache's copy, or else the one Codeforces gives,
 // which is 410 KB of JSON of which only what packContestStarts keeps is saved.
-// A copy older than a day is used for this visit and replaced for the next one.
+// A copy older than a day is used at once and renewed behind the page.
 // The page gives its own request (spaced and retried as its other calls are),
-// its cache and the key of the copy, and the error a failed answer makes.
-export const readContests = async ({ request, cache, key, failure }) => {
+// its cache and the key of the copy, the error a failed answer makes, and what
+// to do with a renewed list.
+export const readContests = async ({ request, cache, key, failure, renewed }) => {
     const fetchList = async () => {
         const { response, json } = await request("https://codeforces.com/api/contest.list")
         if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) throw failure(response, json)
@@ -88,7 +89,7 @@ export const readContests = async ({ request, cache, key, failure }) => {
         const response = await cache?.match(key)
         const data = response && await response.json()
         if (data && unpackContestStarts(data.starts) && unpackContestDivisions(data.starts) && Number.isFinite(data.savedAt)) {
-            if (isStale(data.savedAt, Date.now(), CONTESTS_FRESH_FOR)) fetchList().catch((error) => console.error(error))
+            if (isStale(data.savedAt, Date.now(), CONTESTS_FRESH_FOR)) fetchList().then(renewed).catch((error) => console.error(error))
             return data.starts
         }
     } catch {

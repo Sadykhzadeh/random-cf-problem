@@ -209,3 +209,18 @@ test("an answer with no problems in it is a failure, and the list in use stays",
     const [kept] = [...page.cached].filter(([key]) => key.includes("problemset")).map(([, response]) => response)
     assert.equal((await kept.clone().json()).problems.length, 4)
 })
+
+test("a tab left open for a day learns of the new rounds, so a division's filter does not leave them out", async (t) => {
+    let problems = PROBLEMS.slice(0, 1)
+    const listed = () => problems.map(({ contestId: id }) => ({ id, name: `Codeforces Round ${id} (Div. 3)`, startTimeSeconds: 1600000000 + id }))
+    const page = await openPage("?div=3", { answers: {
+        "problemset.problems": () => ({ status: "OK", result: { problems } }),
+        "contest.list": () => ({ status: "OK", result: listed() }),
+    } })
+    await until(() => page.byId("matching").textContent === "1 problem matches.")
+    problems = PROBLEMS.slice(0, 2)
+    const opened = Date.now()
+    t.mock.method(Date, "now", () => opened + 25 * 60 * 60 * 1000)
+    await draw(page)
+    await until(() => page.byId("matching").textContent === "2 problems match.")
+})
