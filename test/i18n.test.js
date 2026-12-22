@@ -6,6 +6,7 @@ import { baseKeys } from "./support/keys.js"
 import { read } from "./support/walk.js"
 import en from "../modules/strings-en.js"
 import ru from "../modules/strings-ru.js"
+import { practiceMessages } from "../modules/practice-strings.js"
 
 test("the address beats the remembered choice, which beats the browser", () => {
     assert.equal(pickLanguage("?lang=ru", "en", ["en-US"]), "ru")
@@ -26,6 +27,18 @@ test("both language files have the same keys, each with text", () => {
     for (const value of [...Object.values(en), ...Object.values(ru)]) {
         assert.equal(typeof value, "string")
         assert.ok(value.length > 0)
+    }
+})
+
+// fill() leaves a name it is not given as it stands, so a slip in one language
+// would show "{count}" on the page.
+test("a message names the same values in both languages, and so does each of its count forms", () => {
+    const named = (message) => [...message.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort()
+    for (const [english, russian] of [[en, ru], [practiceMessages.en, practiceMessages.ru]]) {
+        for (const [key, message] of [...Object.entries(english), ...Object.entries(russian)]) {
+            const bare = english[key] ?? english[key.replace(/(One|Few)$/, "")]
+            assert.deepEqual(named(message), named(bare), `${key}: ${message}`)
+        }
     }
 })
 
