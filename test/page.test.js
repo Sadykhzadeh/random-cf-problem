@@ -196,3 +196,16 @@ test("Refresh, Use my rating and Copy link leave the focus on the button that wa
     page.document.execCommand = () => page.document.activeElement.value === drawn(page).href
     await press("copyLink", () => page.byId("copyStatus").textContent === strings.copied)
 })
+
+test("an answer with no problems in it is a failure, and the list in use stays", async () => {
+    let problems = PROBLEMS
+    const page = await openPage("", { answers: { "problemset.problems": () => ({ status: "OK", result: { problems } }) } })
+    await until(() => page.byId("matching").textContent === "4 problems match.")
+    problems = []
+    page.byId("refreshData").click()
+    await until(() => /error/.test(page.byId("dataSummary").textContent))
+    assert.match(page.byId("dataSummary").textContent, /4 problems in the list/)
+    assert.equal(page.byId("matching").textContent, "4 problems match.")
+    const [kept] = [...page.cached].filter(([key]) => key.includes("problemset")).map(([, response]) => response)
+    assert.equal((await kept.clone().json()).problems.length, 4)
+})

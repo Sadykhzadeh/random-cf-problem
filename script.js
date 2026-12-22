@@ -293,8 +293,9 @@ async function startList() {
 async function fetchProblemset(pending = politeFetch(PROBLEMSET_URL)) {
     const { response, json } = await pending
     // A failure comes as {status: "FAILED", comment: ...}, and not always
-    // with an error status, so the body is checked as well.
-    if (!response.ok || !json || json.status !== "OK" || !json.result || !json.result.problems) {
+    // with an error status, so the body is checked as well. An archive with no
+    // problems in it is a failure too, and must not take a good copy's place.
+    if (!response.ok || !json || json.status !== "OK" || !json.result?.problems?.length) {
         throw apiFailure(response.status, json, text)
     }
     const packed = packProblemset(json.result)
