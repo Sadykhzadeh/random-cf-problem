@@ -3,13 +3,17 @@
 
 // problemset.problems answers with the problems and, separately, how many
 // people solved each. Only what a draw needs is kept, as arrays: the full
-// answer is 2.3 MB of JSON, this is about a third of that.
+// answer is 2.3 MB of JSON, this is about a third of that. A problem without a
+// contest, a letter or a name could be neither linked nor listed, so it is left
+// out; kept, it would make the whole list unreadable.
+const isListed = (contestId, index, name) => Number.isFinite(contestId) && typeof index === "string" && typeof name === "string"
+
 export const packProblemset = (result) => {
     const solved = new Map()
     for (const stat of result.problemStatistics ?? []) {
         solved.set(`${stat.contestId}|${stat.index}`, stat.solvedCount)
     }
-    return result.problems.map((problem) => [
+    return result.problems.filter((problem) => isListed(problem?.contestId, problem?.index, problem?.name)).map((problem) => [
         problem.contestId,
         problem.index,
         problem.name,
@@ -26,9 +30,7 @@ export const unpackProblemset = (packed) => {
     for (const item of packed) {
         if (!Array.isArray(item) || item.length !== 6) return null
         const [contestId, index, name, rating, tags, solvedCount] = item
-        if (!Number.isFinite(contestId) || typeof index !== "string" || typeof name !== "string") {
-            return null
-        }
+        if (!isListed(contestId, index, name)) return null
         problems.push({
             contestId,
             index,
