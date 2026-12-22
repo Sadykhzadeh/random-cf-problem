@@ -124,6 +124,10 @@ test("a division typed in capitals is still read, as the letters and the languag
     assert.deepEqual(readParams("?div=EDU,Global,2").divisions, ["2", "edu", "global"])
 })
 
+test("topics typed in capitals are still read, in the small letters Codeforces names them in", () => {
+    assert.deepEqual(readParams("?tags=DP,Binary Search").tags, ["dp", "binary search"])
+})
+
 test("a division typed with spaces around it is still read, as letters and tags are", () => {
     assert.deepEqual(readParams("?div=1, 2").divisions, ["1", "2"])
     assert.deepEqual(readParams("?div=%202%20,edu").divisions, ["2", "edu"])

@@ -12,7 +12,8 @@ import {
     enableAll,
     share,
     sharePayload,
-    shortcutFor
+    shortcutFor,
+    whileBusy
 } from "./modules/ui.js"
 import {
     emptiedBySkips,
@@ -292,8 +293,9 @@ async function startList() {
 async function fetchProblemset(pending = politeFetch(PROBLEMSET_URL)) {
     const { response, json } = await pending
     // A failure comes as {status: "FAILED", comment: ...}, and not always
-    // with an error status, so the body is checked as well.
-    if (!response.ok || !json || json.status !== "OK" || !json.result || !json.result.problems) {
+    // with an error status, so the body is checked as well. An archive with no
+    // problems in it is a failure too, and must not take a good copy's place.
+    if (!response.ok || !json || json.status !== "OK" || !json.result?.problems?.length) {
         throw apiFailure(response.status, json, text)
     }
     const packed = packProblemset(json.result)
@@ -314,7 +316,7 @@ function useProblemset(loaded) {
     showLastDrawn(loaded.problems)
     showDataStatus()
     showRecent()
-    practice?.then((panel) => panel.render())
+    practice?.then((panel) => panel?.render())
     // The handles can finish loading first; their count waits for the list.
     if (skipState.summaries.length) showSkipStatus()
     showMatching()
@@ -388,33 +390,41 @@ function showListFailure(error) {
     statusEl.hidden = false
 }
 
-byId("refreshData").addEventListener("click", async () => {
-    const button = byId("refreshData")
-    button.disabled = true
+byId("refreshData").addEventListener("click", () => whileBusy(byId("refreshData"), async () => {
     byId("dataSummary").textContent = text.refreshing
-    try {
-        await loadProblemset({ refresh: true })
-    } catch (error) {
-        showListFailure(error)
-    } finally {
-        button.disabled = false
-    }
-})
+    await loadProblemset({ refresh: true }).catch(showListFailure)
+    // The line itself is not a live region: every draw rewords the list's age.
+    matchingAnnounce.update(byId("dataSummary").textContent)
+}))
 
 loadProblemset().catch(showListFailure)
 
+// A draw and the problem of the day both wait for lists, and either can be
+// asked for while the other waits. The card belongs to the one asked for last,
+// so each checks that it is still that one before it touches the card.
+let turn = 0
+function takeTurn() {
+    const mine = ++turn
+    return () => mine === turn
+}
+
 async function showDaily() {
+    const isLatest = takeTurn()
+    const report = (message) => {
+        if (isLatest()) showMessage(message)
+    }
     dailyOn = true
     drawStarted = true
     showMessage(text.searching)
     try {
         const { todaysProblem, streakAfter } = await import("./modules/daily.js")
         await todaysProblem({
-            prepare: () => readyProblems(showMessage),
+            prepare: () => readyProblems(report),
             starts: loadContestStarts,
             filter: readFilter,
-            none: (settings) => showMessage(noneText(settings)),
+            none: (settings) => report(noneText(settings)),
             show: (problem, day) => {
+                if (!isLatest()) return
                 const streak = streakAfter(readStored(DAILY_KEY), day)
                 saveStored(DAILY_KEY, streak)
                 showProblem(problem, day, streak.count)
@@ -422,17 +432,17 @@ async function showDaily() {
         })
     } catch (error) {
         console.error(error)
-        showMessage(errorText(error))
+        report(errorText(error))
     } finally {
         saveSettings()
     }
 }
 
-byId("dailyButton").addEventListener("click", showDaily)
+byId("dailyButton").addEventListener("click", () => showDaily().then(revealResult))
 
 // The handle-skip code is in its own module, loaded with the first handle
 // that is skipped; a visit without one never downloads it. Nothing reads
-// skipLib before loadSkips has awaited it.
+// skipLib or the history of a handle before loadSkips has awaited it.
 const once = (load) => {
     let kept
     return () => (kept ??= load().catch((error) => {
@@ -441,150 +451,34 @@ const once = (load) => {
     }))
 }
 let skipLib = null
+let loadSolved = null
 const loadSkipModule = once(() => import("./modules/skip.js").then((lib) => {
     skipLib = lib
-    pruneSolved().catch(() => {})
+    loadSolved = lib.solvedLoader({
+        lang,
+        request: politeFetch,
+        openCache,
+        folder: new URL(`${inLanguage("solved.v3")}/`, window.location.href).href,
+        failure: (response, json, handle) => handleFailure(response.status, json, handle, text),
+        renewed: (handle) => {
+            if (skipState.handles.some((h) => h.toLowerCase() === handle.toLowerCase())) loadSkips()
+        },
+    })
     return lib
 }))
 
-// What the handles in "Skip solved by" have solved. user.status returns
-// every submission a handle ever made - 3.2 MB for tourist - so only a
-// summary is kept, in the Cache API next to the problemset, for ten
-// minutes; an older one is used at once and refreshed behind it. The
-// summary names problems as the problemset does, in the page's language.
-const SOLVED_FRESH_FOR = 10 * 60 * 1000
-const solvedInMemory = new Map()
-// Handles being refreshed behind the scenes. Each one that finishes loads
-// the handles again, and the others, still on their old copy, must not be
-// fetched a second time.
-const refreshingSolved = new Set()
-
-const solvedCacheKey = (handle) =>
-    new URL(`${inLanguage("solved.v3")}/${encodeURIComponent(handle.toLowerCase())}.json`, window.location.href).href
-
-// A summary is kept while its handle is used, since each refresh restamps it,
-// and for no longer than this, or beyond the newest of this many.
-const SOLVED_KEPT_FOR = 30 * 24 * 60 * 60 * 1000
-const SOLVED_KEPT_MAX = 20
-
-async function savedAtOf(cache, request) {
-    try {
-        const response = await cache.match(request)
-        const stamp = Number(response.headers.get("X-Saved-At"))
-        // Summaries stored before the stamp was added carry it in the body.
-        return stamp > 0 ? stamp : (await response.json()).savedAt ?? 0
-    } catch {
-        return 0
-    }
-}
-
-// Summaries kept in an older shape are never read again, and the rest are
-// pruned, so the cache does not grow with every handle ever typed.
-async function pruneSolved() {
-    const cache = await openCache()
-    if (!cache) return
-    const prefix = new URL(`${inLanguage("solved.v3")}/`, window.location.href).href
-    const entries = []
-    for (const request of await cache.keys()) {
-        if (/\/solved\.v[12]\//.test(request.url)) cache.delete(request).catch(() => {})
-        else if (request.url.startsWith(prefix)) entries.push({ request, savedAt: await savedAtOf(cache, request) })
-    }
-    for (const { request } of skipLib.staleSummaries(entries, Date.now(), { maxAge: SOLVED_KEPT_FOR, maxCount: SOLVED_KEPT_MAX })) {
-        cache.delete(request).catch(() => {})
-    }
-}
-
-
-async function readSolved(handle) {
-    const remembered = solvedInMemory.get(handle.toLowerCase())
-    if (remembered) return remembered
-    const cache = await openCache()
-    if (!cache) return null
-    try {
-        const response = await cache.match(solvedCacheKey(handle))
-        const entry = response && await response.json()
-        if (!entry || !Number.isFinite(entry.savedAt) || !Array.isArray(entry.summary?.solved)) return null
-        // A digest that does not look like one is dropped, and everything is read next time.
-        const digest = entry.digest
-        const sound = Number.isFinite(digest?.cutoff) && Number.isFinite(digest.builtAt) && Number.isFinite(digest.count) &&
-            ["solved", "tried", "problems", "starts"].every((field) => Array.isArray(digest.state?.[field]))
-        return sound ? entry : { ...entry, digest: undefined }
-    } catch {
-        return null
-    }
-}
-
-// `newest` asks for that many of the latest submissions rather than all of
-// them: jiangly's 11000 come to 499 KB over the wire, the newest 300 to 16 KB.
-async function fetchSubmissions(handle, newest) {
-    const { response, json } = await politeFetch(
-        `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}&lang=${lang}` +
-        (newest ? `&from=1&count=${newest}` : ""))
-    if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) {
-        throw handleFailure(response.status, json, handle, text)
-    }
-    return json.result
-}
-
-// A summary replaced by a fresh one adds the newest submissions to what the
-// older ones came to (the digest kept with it, see advance() in skip.js)
-// rather than reading the whole history again. That is not possible with no
-// digest, when it is a few days old, or when the newest 300 do not reach back
-// to the part it has; then everything is read.
-async function fetchSolved(handle, previous) {
-    const now = () => Math.floor(Date.now() / 1000)
-    let digest = skipLib.isUsableDigest(previous?.digest, now()) ? previous.digest : null
-    let submissions = null
-    if (digest) {
-        const newest = await fetchSubmissions(handle, skipLib.NEWEST_COUNT)
-        if (skipLib.reachesDigest(digest, newest, skipLib.NEWEST_COUNT)) submissions = newest
-    }
-    if (!submissions) {
-        digest = skipLib.emptyDigest(now())
-        submissions = await fetchSubmissions(handle)
-    }
-    const result = skipLib.advance(digest, submissions, now())
-    const entry = { savedAt: Date.now(), summary: result.summary, digest: result.digest }
-    solvedInMemory.set(handle.toLowerCase(), entry)
-    const cache = await openCache()
-    if (cache) {
-        cache.put(solvedCacheKey(handle), new Response(JSON.stringify(entry), {
-            headers: { "Content-Type": "application/json", "X-Saved-At": String(entry.savedAt) },
-        })).then(pruneSolved).catch(() => {})
-    }
-    return entry
-}
-
-async function loadSolved(handle) {
-    const saved = await readSolved(handle)
-    if (!saved) return fetchSolved(handle)
-    const key = handle.toLowerCase()
-    solvedInMemory.set(key, saved)
-    if (isStale(saved.savedAt, Date.now(), SOLVED_FRESH_FOR) && !refreshingSolved.has(key)) {
-        refreshingSolved.add(key)
-        fetchSolved(handle, saved).then(() => {
-            if (skipState.handles.some((h) => h.toLowerCase() === key)) loadSkips()
-        }, (error) => console.error(error)).finally(() => refreshingSolved.delete(key))
-    }
-    return saved
-}
-
 // When each contest started, so a problem solved in a parallel round is
 // recognised however far apart the two are numbered (see makeSkip), and
-// problems can be drawn from recent contests only. Only needed for either;
-// contest.list is 410 KB of JSON, of which the start times are kept for a
-// day. An older copy is used for this visit and replaced for the next one.
-const CONTESTS_URL = "https://codeforces.com/api/contest.list"
-const STARTS_KEY = new URL("starts.v4.json", window.location.href).href
+// problems can be drawn from recent contests only. Only needed for either, and
+// the code that reads it is in its own module, loaded with the first of them.
+// Nothing reads contestsLib before loadContestStarts() has awaited it.
 let startsLoading = null
+let startsReadAt = 0
 let contestStarts = null
 // Which divisions a contest counts for depends on the problem list as well
 // (see unpackContestDivisions), so they are told again when either arrives.
 let packedContests = null
 let divisionsOfContest = null
-
-// The contest code is in its own module, loaded with the first contest read.
-// Nothing reads it before loadContestStarts() has awaited it.
 let contestsLib = null
 const loadContestsModule = once(() => import("./modules/contests.js").then((lib) => {
     contestsLib = lib
@@ -598,50 +492,31 @@ function tellDivisions() {
 // minute of it; a draw always does.
 let startsFailure = null
 
-async function fetchContestStarts() {
-    const { response, json } = await politeFetch(CONTESTS_URL)
-    if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) {
-        throw apiFailure(response.status, json, text)
-    }
-    const packed = contestsLib.packContestStarts(json.result)
-    const cache = await openCache()
-    if (cache) {
-        cache.put(STARTS_KEY, new Response(JSON.stringify({ savedAt: Date.now(), starts: packed }), {
-            headers: { "Content-Type": "application/json" },
-        })).catch(() => {})
-    }
+function useContests(packed) {
     packedContests = packed
+    contestStarts = contestsLib.unpackContestStarts(packed)
     tellDivisions()
-    return contestsLib.unpackContestStarts(packed)
+    skipPredicate = null
+    if (skipState.summaries.length) showSkipStatus(), showRecent()
+    showMatching()
+    return contestStarts
 }
 
 function loadContestStarts() {
-    if (startsLoading) return startsLoading
+    if (startsLoading && !isStale(startsReadAt, Date.now(), FRESH_FOR)) return startsLoading
+    startsReadAt = Date.now()
     startsLoading = (async () => {
         await loadContestsModule()
-        const cache = await openCache()
-        try {
-            const response = cache && await cache.match(STARTS_KEY)
-            const data = response && await response.json()
-            const starts = data && contestsLib.unpackContestStarts(data.starts)
-            if (starts && contestsLib.unpackContestDivisions(data.starts) && Number.isFinite(data.savedAt)) {
-                packedContests = data.starts
-                tellDivisions()
-                if (isStale(data.savedAt, Date.now(), FRESH_FOR)) fetchContestStarts().catch((error) => console.error(error))
-                return starts
-            }
-        } catch {
-            // Unreadable; fetched again below.
-        }
-        return fetchContestStarts()
+        return useContests(await contestsLib.readContests({
+            request: politeFetch,
+            cache: await openCache(),
+            key: new URL("starts.v4.json", window.location.href).href,
+            failure: (response, json) => apiFailure(response.status, json, text),
+            renewed: useContests,
+        }))
     })()
     // A failed load is not remembered, so the next one tries again.
-    startsLoading.then((starts) => {
-        contestStarts = starts
-        skipPredicate = null
-        if (skipState.summaries.length) showSkipStatus(), showRecent()
-        showMatching()
-    }, (error) => {
+    startsLoading.catch((error) => {
         startsLoading = null
         startsFailure = { error, at: Date.now() }
     })
@@ -731,44 +606,38 @@ function showSkipStatus() {
 }
 
 byId("handles").addEventListener("change", () => loadSkips())
-byId("handles").addEventListener("input", () => practice?.then((panel) => panel.showControls()))
+byId("handles").addEventListener("input", () => practice?.then((panel) => panel?.showControls()))
 
 const ratingKey = (handle) =>
     new URL(`${inLanguage("rating.v1")}/${encodeURIComponent(handle.toLowerCase())}.json`, window.location.href).href
 
-byId("useRating").addEventListener("click", async () => {
+byId("useRating").addEventListener("click", () => whileBusy(byId("useRating"), async () => {
     const handle = parseHandles(byId("handles").value).handles[0]
     if (!handle) return
-    const button = byId("useRating")
-    button.disabled = true
-    const lib = await loadSkipModule().catch((error) => {
+    const say = (message) => { byId("handlesStatus").textContent = message }
+    const fail = (error) => {
         console.error(error)
-        byId("handlesStatus").textContent = errorText(error)
-    })
-    if (lib) {
-        await lib.applyRating({
-            handle,
-            request: politeFetch,
-            cache: await openCache(),
-            key: ratingKey(handle),
-            failure: (response, json) => handleFailure(response.status, json, handle, text),
-            text,
-            setRange: (min, max) => {
-                byId("min_num").value = String(min)
-                byId("max_num").value = String(max)
-                saveSettings()
-                showMatching()
-            },
-            say: (message) => { byId("handlesStatus").textContent = message },
-            fail: (error) => {
-                console.error(error)
-                byId("handlesStatus").textContent = errorText(error)
-            },
-        })
+        say(errorText(error))
     }
-    button.disabled = false
-})
-byId("setLimit").addEventListener("input", () => practice?.then((panel) => panel.showControls()))
+    const lib = await loadSkipModule().catch(fail)
+    await lib?.applyRating({
+        handle,
+        request: politeFetch,
+        cache: await openCache(),
+        key: ratingKey(handle),
+        failure: (response, json) => handleFailure(response.status, json, handle, text),
+        text,
+        setRange: (min, max) => {
+            byId("min_num").value = String(min)
+            byId("max_num").value = String(max)
+            saveSettings()
+            showMatching()
+        },
+        say,
+        fail,
+    })
+}))
+byId("setLimit").addEventListener("input", () => practice?.then((panel) => panel?.showControls()))
 byId("setShape").value = readShape(window.location.search)
 const setForm = readSetForm(window.location.search)
 for (const [id, value] of [["setCount", setForm.count], ["setFrom", setForm.from], ["setTo", setForm.to], ["setLimit", setForm.minutes]]) {
@@ -856,6 +725,7 @@ async function copyText(value) {
     } catch {
         // Not allowed here: the copy command below may still work.
     }
+    const focused = document.activeElement
     const box = document.createElement("textarea")
     box.value = value
     box.readOnly = true
@@ -870,6 +740,7 @@ async function copyText(value) {
         // Nothing was copied.
     }
     box.remove()
+    focused?.focus()
     return copied
 }
 
@@ -913,15 +784,37 @@ function saveStored(key, value) {
 let recent = unpackHistory(readStored(RECENT_KEY))
 let round = unpackRound(readStored(ROUND_KEY))
 
+// Another tab's draws and ticks are taken over as it makes them; otherwise the
+// next draw here would write this tab's older history over them.
+window.addEventListener("storage", ({ key }) => {
+    if (key === ROUND_KEY) round = unpackRound(readStored(key))
+    if (key !== RECENT_KEY) return
+    recent = unpackHistory(readStored(key))
+    showRecent()
+})
+
 const whenFormat = new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" })
 
-// With handles to skip, the draws they have solved since are marked.
+// The list is made anew whenever something it shows arrives, such as a fresh
+// problem list or what a handle has solved. The link, box or button that has the
+// focus then gets it back on the same draw's new row.
+const rowControls = () => [...byId("recentList").children].flatMap((row) =>
+    [...row.querySelectorAll("a, input, button")].map((control, place) => ({ control, id: `${row.dataset.key} ${place}` })))
+
 function showRecent() {
+    const held = rowControls().find(({ control }) => control === document.activeElement)
+    listRecent()
+    if (held) rowControls().find(({ id }) => id === held.id)?.control.focus()
+}
+
+// With handles to skip, the draws they have solved since are marked.
+function listRecent() {
     const solved = skipState.summaries.length ? skipLib.makeSkip(skipState.summaries, { starts: contestStarts ?? undefined }) : null
     byId("recent").hidden = !recent.length
     byId("recentList").replaceChildren(...recent.map((drawn) => {
         const problem = { ...drawn, name: namesByKey.get(problemKey(drawn)) ?? drawn.name }
         const item = document.createElement("li")
+        item.dataset.key = problemKey(drawn)
         item.append(problemLink(problem), " ", ratingBadge(problem))
         if (drawn.at !== undefined) {
             const when = document.createElement("time")
@@ -1035,6 +928,7 @@ const needsContests = (filter) => filter.since !== undefined || filter.until !==
 // What to say when the settings leave no problem. When the handles' skips are
 // what empties them, it says so, rather than blaming the settings.
 function noneText(filter) {
+    if (filter.min > filter.max) return text.minAboveMax
     if (!emptiedBySkips(problemset.problems, filter)) return text.noMatch
     const handles = skipState.loaded.join(", ")
     return fill(byId("skipTried").checked ? text.allSolvedOrTried : text.allSolved, { handles })
@@ -1059,9 +953,10 @@ function showMatching() {
             matching.textContent = errorText(startsFailure.error)
         } else {
             matching.textContent = text.loadingContests
+            // By the time it fails the settings may not need the dates any more.
             loadContestStarts().catch((error) => {
                 console.error(error)
-                matching.textContent = errorText(error)
+                showMatching()
             })
         }
     } else {
@@ -1140,6 +1035,11 @@ function storedSettings() {
     }
 }
 
+// A daily link that names no settings is drawn from the defaults, which are
+// the link's and not the visitor's: until one is changed, the settings
+// remembered from last time stay as they are.
+let linkDefaults = dailyOn && !readParams(window.location.search)
+
 // Rewriting history on every keystroke gets a page throttled by the
 // browser, so this waits for a pause.
 let saveTimer = 0
@@ -1147,11 +1047,8 @@ function saveSettings() {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
         const settings = currentSettings()
-        try {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-        } catch {
-            // See LANG_KEY.
-        }
+        linkDefaults &&= !writeParams(settings)
+        if (!linkDefaults) saveStored(SETTINGS_KEY, settings)
         const practice = { set: practiceSet, shape: shapeValue(), daily: dailyOn, form: setFormValues() }
         const search = writeParams(settings, lang, practice)
         history.replaceState(history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}`)
@@ -1198,11 +1095,13 @@ async function readyProblems(report) {
     if (key !== skipState.key || retry) {
         report(fill(text.loadingHandles, { handles: handles.join(", ") }))
         await (key !== skipState.key && skipLoadingKey === key ? skipLoading : loadSkips())
-    } else if (skipState.summaries.length && Date.now() - skipState.loadedAt > SOLVED_FRESH_FOR) {
+    } else if (skipState.summaries.length && Date.now() - skipState.loadedAt > skipLib.SOLVED_FRESH_FOR) {
         // In a tab left open, what the handles have solved since is
         // fetched behind this draw, in time for the next one.
         loadSkips()
     }
+    // So are the contest dates; a round newer than them is in no division.
+    if (contestStarts) loadContestStarts().catch((error) => console.error(error))
     // Contest dates are only fetched once a year or a division is asked for. A
     // skip that went without them retries them, and a failure does not stop the draw.
     if (needsContests(readFilter()) && !contestStarts) {
@@ -1220,18 +1119,23 @@ byId("form").addEventListener("submit", async (event) => {
     // Disabling the focused field or button drops the focus to the page
     // when the draw has to wait, so it is put back afterwards.
     const focused = document.activeElement
+    const isLatest = takeTurn()
+    const report = (message) => {
+        if (isLatest()) showMessage(message)
+    }
     drawStarted = true
     disableAll()
     showMessage(text.searching)
 
-    if (readFilter().min > readFilter().max) {
-        showMessage(text.minAboveMax)
-        enableAll()
-        return
-    }
-
     try {
-        const all = await readyProblems(showMessage)
+        const { min, max } = readFilter()
+        if (min > max) {
+            showMessage(text.minAboveMax)
+            return
+        }
+
+        const all = await readyProblems(report)
+        if (!isLatest()) return
         const filter = readFilter()
         const problems = matchingProblems(all, filter)
 
@@ -1251,7 +1155,7 @@ byId("form").addEventListener("submit", async (event) => {
         // fetch rejects outright on a network failure; the card says what
         // went wrong rather than staying on "Looking for a problem...".
         console.error(error)
-        showMessage(errorText(error))
+        report(errorText(error))
     } finally {
         revealResult()
         // Whatever happened on the way, the form is usable again.
@@ -1305,8 +1209,14 @@ const practiceHost = {
 }
 
 const mountPractice = once(() => import("./modules/practice-panel.js").then((panel) => panel.mountPractice(practiceHost)))
+// Resolves to the panel, or to undefined when its code did not come: that is
+// said in the section, and the next use of it asks for the code again.
 function openPractice() {
-    return (practice = mountPractice())
+    return (practice = mountPractice().catch((error) => {
+        console.error(error)
+        practice = null
+        byId("setStatus").textContent = errorText(error)
+    }))
 }
 
 for (const type of ["pointerdown", "focusin"]) {
@@ -1314,7 +1224,7 @@ for (const type of ["pointerdown", "focusin"]) {
 }
 byId("setForm").addEventListener("submit", (event) => {
     event.preventDefault()
-    openPractice().then((panel) => panel.build())
+    openPractice().then((panel) => panel?.build())
 })
 if (practiceSet) openPractice()
 

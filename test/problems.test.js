@@ -81,6 +81,13 @@ test("a problem whose tags are not a list reads back with none", () => {
     assert.deepEqual(unpackProblemset([[4, "A", "Watermelon", 800, null, 3]])[0].tags, [])
 })
 
+test("a problem without a contest, a letter or a name is left out, and the others are still read", () => {
+    const [whole] = result.problems
+    const { contestId, ...homeless } = whole
+    const packed = packProblemset({ problems: [homeless, { ...whole, index: undefined }, { ...whole, name: null }, null, whole] })
+    assert.deepEqual(unpackProblemset(packed).map((p) => p.name), [whole.name])
+})
+
 test("anything that is not a packed problemset is refused", () => {
     assert.equal(unpackProblemset(null), null)
     assert.equal(unpackProblemset({ problems: [] }), null)

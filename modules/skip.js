@@ -1,6 +1,7 @@
 // What the handles' submissions say, kept small: the problems solved and
 // tried, the names and contests they came from, and the digest that lets a
-// refresh read only the newest submissions. Loaded only when a handle is
+// refresh read only the newest submissions, and how they are asked for and
+// kept. Loaded only when a handle is
 // skipped, so a visit without one does not download it (see loadSkips in
 // script.js).
 
@@ -176,6 +177,132 @@ export const staleSummaries = (entries, now, { maxAge, maxCount }) => {
         .sort((a, b) => b.savedAt - a.savedAt)
     const stale = entries.filter((entry) => isStale(entry.savedAt, now, maxAge))
     return [...stale, ...fresh.slice(maxCount)]
+}
+
+// What the handles in "Skip solved by" have solved. user.status returns
+// every submission a handle ever made - 3.2 MB for tourist - so only a
+// summary is kept, in the Cache API next to the problemset, for ten
+// minutes; an older one is used at once and refreshed behind it. The
+// summary names problems as the problemset does, in the page's language.
+export const SOLVED_FRESH_FOR = 10 * 60 * 1000
+
+// A summary is kept while its handle is used, since each refresh restamps it,
+// and for no longer than this, or beyond the newest of this many.
+const SOLVED_KEPT_FOR = 30 * 24 * 60 * 60 * 1000
+const SOLVED_KEPT_MAX = 20
+
+const savedAtOf = async (cache, request) => {
+    try {
+        const response = await cache.match(request)
+        const stamp = Number(response.headers.get("X-Saved-At"))
+        // Summaries stored before the stamp was added carry it in the body.
+        return stamp > 0 ? stamp : (await response.json()).savedAt ?? 0
+    } catch {
+        return 0
+    }
+}
+
+// Summaries kept in an older shape are never read again, and the rest are
+// pruned, so the cache does not grow with every handle ever typed.
+const pruneSolved = async (cache, folder) => {
+    if (!cache) return
+    const entries = []
+    for (const request of await cache.keys()) {
+        if (/\/solved\.v[12]\//.test(request.url)) cache.delete(request).catch(() => {})
+        else if (request.url.startsWith(folder)) entries.push({ request, savedAt: await savedAtOf(cache, request) })
+    }
+    for (const { request } of staleSummaries(entries, Date.now(), { maxAge: SOLVED_KEPT_FOR, maxCount: SOLVED_KEPT_MAX })) {
+        cache.delete(request).catch(() => {})
+    }
+}
+
+// The function that loads a handle's summary, for the length of a visit. The
+// page gives its language, its own request (spaced and retried as its other
+// calls are), its cache and the folder the copies are kept under, the error a
+// failed answer makes, and what to do once a copy used at first is renewed.
+export const solvedLoader = ({ lang, request, openCache, folder, failure, renewed }) => {
+    const inMemory = new Map()
+    // Handles being refreshed behind the scenes. Each one that finishes loads
+    // the handles again, and the others, still on their old copy, must not be
+    // fetched a second time.
+    const refreshing = new Set()
+    const keyOf = (handle) => `${folder}${encodeURIComponent(handle.toLowerCase())}.json`
+
+    const readSaved = async (handle) => {
+        const remembered = inMemory.get(handle.toLowerCase())
+        if (remembered) return remembered
+        const cache = await openCache()
+        if (!cache) return null
+        try {
+            const response = await cache.match(keyOf(handle))
+            const entry = response && await response.json()
+            if (!entry || !Number.isFinite(entry.savedAt) || !Array.isArray(entry.summary?.solved)) return null
+            // A digest that does not look like one is dropped, and everything is read next time.
+            const digest = entry.digest
+            const sound = Number.isFinite(digest?.cutoff) && Number.isFinite(digest.builtAt) && Number.isFinite(digest.count) &&
+                ["solved", "tried", "problems", "starts"].every((field) => Array.isArray(digest.state?.[field]))
+            const saved = sound ? entry : { ...entry, digest: undefined }
+            inMemory.set(handle.toLowerCase(), saved)
+            return saved
+        } catch {
+            return null
+        }
+    }
+
+    // `newest` asks for that many of the latest submissions rather than all of
+    // them: jiangly's 11000 come to 499 KB over the wire, the newest 300 to 16 KB.
+    const fetchSubmissions = async (handle, newest) => {
+        const { response, json } = await request(
+            `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}&lang=${lang}` +
+            (newest ? `&from=1&count=${newest}` : ""))
+        if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) {
+            throw failure(response, json, handle)
+        }
+        return json.result
+    }
+
+    // A summary replaced by a fresh one adds the newest submissions to what the
+    // older ones came to (the digest kept with it, see advance()) rather than
+    // reading the whole history again. That is not possible with no digest,
+    // when it is a few days old, or when the newest 300 do not reach back to
+    // the part it has; then everything is read.
+    const fetchSolved = async (handle, previous) => {
+        const now = () => Math.floor(Date.now() / 1000)
+        let digest = isUsableDigest(previous?.digest, now()) ? previous.digest : null
+        let submissions = null
+        if (digest) {
+            const newest = await fetchSubmissions(handle, NEWEST_COUNT)
+            if (reachesDigest(digest, newest, NEWEST_COUNT)) submissions = newest
+        }
+        if (!submissions) {
+            digest = emptyDigest(now())
+            submissions = await fetchSubmissions(handle)
+        }
+        const result = advance(digest, submissions, now())
+        const entry = { savedAt: Date.now(), summary: result.summary, digest: result.digest }
+        inMemory.set(handle.toLowerCase(), entry)
+        const cache = await openCache()
+        if (cache) {
+            cache.put(keyOf(handle), new Response(JSON.stringify(entry), {
+                headers: { "Content-Type": "application/json", "X-Saved-At": String(entry.savedAt) },
+            })).then(() => pruneSolved(cache, folder)).catch(() => {})
+        }
+        return entry
+    }
+
+    openCache().then((cache) => pruneSolved(cache, folder)).catch(() => {})
+
+    return async (handle) => {
+        const saved = await readSaved(handle)
+        if (!saved) return fetchSolved(handle)
+        const key = handle.toLowerCase()
+        if (isStale(saved.savedAt, Date.now(), SOLVED_FRESH_FOR) && !refreshing.has(key)) {
+            refreshing.add(key)
+            fetchSolved(handle, saved).then(() => renewed(handle), (error) => console.error(error))
+                .finally(() => refreshing.delete(key))
+        }
+        return saved
+    }
 }
 
 
