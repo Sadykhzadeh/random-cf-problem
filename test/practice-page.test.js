@@ -163,3 +163,37 @@ test("the practice section used with no set on screen leaves a running timer to 
     button(page, messages.openSet).click()
     assert.equal(page.byId("sessionClock").textContent, "Paused, 29:00 left")
 })
+
+test("the focus stays where it was in the practice set when a button ends or the list is renewed", async () => {
+    let answers = 0
+    const page = await openSet("?set=1520F2,4A&from=2200&to=2200&skip=tourist", { answers: {
+        "user.status": () => ({ status: "OK", result: [{ problem: PROBLEMS[1], verdict: "OK", creationTimeSeconds: ++answers }] }),
+    } })
+    const [replace] = rows(page)[0].querySelectorAll("button")
+    replace.focus()
+    replace.click()
+    await until(() => status(page) === messages.noReplacement)
+    await until(() => page.document.activeElement === replace)
+    page.byId("checkSubmissions").focus()
+    page.byId("checkSubmissions").click()
+    await until(() => /Ticked 0/.test(status(page)))
+    await until(() => page.document.activeElement === page.byId("checkSubmissions"))
+    const link = rows(page)[1].querySelector("a")
+    link.focus()
+    page.byId("refreshData").fire("click")
+    await until(() => rows(page)[1].querySelector("a") !== link)
+    assert.equal(page.document.activeElement, rows(page)[1].querySelector("a"))
+})
+
+test("the focus moves to Start the timer when the time runs out on the Pause button", async (t) => {
+    let ahead = 0
+    const now = Date.now
+    t.mock.method(Date, "now", () => now() + ahead)
+    const page = await openSet("?set=1520F2,4A&minutes=30")
+    page.byId("startSession").click()
+    const pauseButton = button(page, messages.pauseTimer)
+    pauseButton.focus()
+    ahead = 31 * 60000
+    await until(() => page.byId("sessionStatus").textContent === messages.timeUp)
+    assert.equal(page.document.activeElement, page.byId("startSession"))
+})

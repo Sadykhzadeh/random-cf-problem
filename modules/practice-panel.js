@@ -95,6 +95,17 @@ const ratingField = (id, fallback) => {
     return Number.isFinite(value) ? Math.min(3800, Math.max(0, value)) : fallback
 }
 
+// Puts new rows in a list. A row is made anew whenever something it shows
+// arrives, so the link, box or button that has the focus gets it back on the
+// new row of the same `data-key`.
+const relist = (list, rows) => {
+    const controls = () => [...list.children].flatMap((row) =>
+        [...row.querySelectorAll("a, input, button")].map((control, place) => ({ control, id: `${row.dataset.key} ${place}` })))
+    const held = controls().find(({ control }) => control === document.activeElement)
+    list.replaceChildren(...rows)
+    if (held) controls().find(({ id }) => id === held.id)?.control.focus()
+}
+
 export const mountPractice = (host) => {
     const { text } = host
     const messages = practiceMessages[host.lang] ?? practiceMessages.en
@@ -178,7 +189,7 @@ export const mountPractice = (host) => {
     function showRecentSets() {
         const keys = readRecentSets()
         recentBox.hidden = !keys.length
-        recentItems.replaceChildren(...keys.map((key) => {
+        relist(recentItems, keys.map((key) => {
             const ids = decodeSet(key)
             const ticked = doneOf(ids, ticksOf(readTicks(), key)).length
             const open = document.createElement("button")
@@ -187,6 +198,7 @@ export const mountPractice = (host) => {
             open.setAttribute("aria-label", fill(messages.openSetBox, { ids: key }))
             open.addEventListener("click", () => openRecent(key))
             const item = document.createElement("li")
+            item.dataset.key = key
             item.append(key, " ", fill(messages.progress, { done: ticked, total: ids.length }), " ", open)
             return item
         }))
@@ -237,7 +249,10 @@ export const mountPractice = (host) => {
     byId("sessionLine").append(" ", pauseButton)
 
     function showPause() {
+        const focused = document.activeElement === pauseButton
         pauseButton.hidden = !activeSession || timeLeft(activeSession) === 0
+        // The time ran out under the focus: the next thing to press is beside it.
+        if (focused && pauseButton.hidden) byId("startSession").focus()
         pauseButton.textContent = messages[activeSession?.paused ? "resumeTimer" : "pauseTimer"]
     }
 
@@ -321,8 +336,9 @@ export const mountPractice = (host) => {
         const { found, missing } = list ? resolveSet(list, setIds) : { found: [], missing: [] }
         setFound = found
         done = ticksOf(readTicks(), encodeSet(setIds))
-        byId("setList").replaceChildren(...found.map((problem) => {
+        relist(byId("setList"), found.map((problem) => {
             const item = document.createElement("li")
+            item.dataset.key = idKey(problem)
             const label = `${idKey(problem)}. ${problem.name}`
             const box = document.createElement("input")
             box.type = "checkbox"
@@ -399,6 +415,7 @@ export const mountPractice = (host) => {
     // does not have, from the same settings as the set. The ticks and the timer
     // move to the set's new address with it.
     async function swapOut(problem, button) {
+        const focused = document.activeElement === button
         button.disabled = true
         try {
             const all = await host.prepare((message) => { byId("setStatus").textContent = message })
@@ -424,7 +441,10 @@ export const mountPractice = (host) => {
             console.error(error)
             byId("setStatus").textContent = host.errorText(error)
         } finally {
+            // Nothing was replaced, so the button is still there; disabling it
+            // dropped the focus to the page.
             button.disabled = false
+            if (focused && document.activeElement === document.body) button.focus()
         }
     }
 
@@ -445,6 +465,7 @@ export const mountPractice = (host) => {
     // problems among them are ticked.
     byId("checkSubmissions").addEventListener("click", async () => {
         const button = byId("checkSubmissions")
+        const focused = document.activeElement === button
         button.disabled = true
         try {
             // Another set may have been opened while the handles were read, so
@@ -458,6 +479,7 @@ export const mountPractice = (host) => {
             byId("setStatus").textContent = host.errorText(error)
         } finally {
             button.disabled = false
+            if (focused && document.activeElement === document.body) button.focus()
         }
     })
 
