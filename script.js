@@ -933,9 +933,10 @@ function showMatching() {
             matching.textContent = errorText(startsFailure.error)
         } else {
             matching.textContent = text.loadingContests
+            // By the time it fails the settings may not need the dates any more.
             loadContestStarts().catch((error) => {
                 console.error(error)
-                matching.textContent = errorText(error)
+                showMatching()
             })
         }
     } else {

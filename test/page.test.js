@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import strings from "../modules/strings-en.js"
-import { PROBLEMS, openPage, pause, until } from "./support/page.js"
+import { PROBLEMS, offline, openPage, pause, until } from "./support/page.js"
 
 // What the page does when it is used: script.js run on the page's own markup,
 // with Codeforces answered from fixtures (see support/page.js).
@@ -118,4 +118,18 @@ test("opening a bare link to the problem of the day leaves the remembered settin
     page.byId("min_num").enter("1200")
     await until(() => page.read("settings").min === "1200")
     assert.equal(page.read("settings").max, "")
+})
+
+test("contest dates that fail to load are reported only while the settings still need them", async () => {
+    const dates = held(offline)
+    const page = await openPage("", { answers: { "contest.list": dates.answer } })
+    await until(() => page.byId("matching").textContent === "4 problems match.")
+    page.byId("since").enter("2019")
+    assert.equal(page.byId("matching").textContent, strings.loadingContests)
+    page.byId("since").enter("")
+    dates.release()
+    await until(() => page.logged.length)
+    assert.equal(page.byId("matching").textContent, "4 problems match.")
+    page.byId("since").enter("2019")
+    assert.equal(page.byId("matching").textContent, strings.networkError)
 })
