@@ -393,6 +393,8 @@ function showListFailure(error) {
 byId("refreshData").addEventListener("click", () => whileBusy(byId("refreshData"), async () => {
     byId("dataSummary").textContent = text.refreshing
     await loadProblemset({ refresh: true }).catch(showListFailure)
+    // The line itself is not a live region: every draw rewords the list's age.
+    matchingAnnounce.update(byId("dataSummary").textContent)
 }))
 
 loadProblemset().catch(showListFailure)

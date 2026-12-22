@@ -224,3 +224,14 @@ test("a tab left open for a day learns of the new rounds, so a division's filter
     await draw(page)
     await until(() => page.byId("matching").textContent === "2 problems match.")
 })
+
+test("how a Refresh of the list ended is read out", async () => {
+    let reachable = true
+    const page = await openPage("", { answers: { "problemset.problems": () => reachable ? { status: "OK", result: { problems: PROBLEMS } } : offline() } })
+    await until(() => page.byId("matchingAnnounce").textContent === "4 problems match.")
+    page.byId("refreshData").click()
+    await until(() => page.byId("matchingAnnounce").textContent === "4 problems in the list, updated just now.")
+    reachable = false
+    page.byId("refreshData").click()
+    await until(() => page.byId("matchingAnnounce").textContent.startsWith(strings.networkError))
+})
