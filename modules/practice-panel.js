@@ -419,6 +419,9 @@ export const mountPractice = (host) => {
         button.disabled = true
         try {
             const all = await host.prepare((message) => { byId("setStatus").textContent = message })
+            // Another set may have been opened, or this problem replaced, while
+            // the lists loaded; then there is nothing left to replace.
+            if (!setIds.some((id) => idKey(id) === idKey(problem))) return render()
             const filter = { ...host.filter(), min: ratingField("setFrom", 800), max: ratingField("setTo", 2000) }
             const matching = matchingProblems(all, filter)
             const pool = byId("skipSeen").checked ? unseenOf(matching, { drawn: host.recent(), done: everyTick() }) : matching

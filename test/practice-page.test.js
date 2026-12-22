@@ -197,3 +197,17 @@ test("the focus moves to Start the timer when the time runs out on the Pause but
     await until(() => page.byId("sessionStatus").textContent === messages.timeUp)
     assert.equal(page.document.activeElement, page.byId("startSession"))
 })
+
+test("a replacement that was still loading when another set was opened replaces nothing", async () => {
+    const dates = held(() => ({ status: "OK", result: [] }))
+    const page = await openSet("?set=1520F2,4A", { store: { "random-cf-problem:sets": JSON.stringify(["10B,921-14"]) }, answers: { "contest.list": dates.answer } })
+    page.byId("since").enter("2019")
+    rows(page)[0].querySelector("button").click()
+    await until(() => status(page) === strings.loadingContests)
+    page.byId("practice").querySelectorAll("button").find((one) => one.getAttribute("aria-label") === "Open the set 10B,921-14").click()
+    dates.release()
+    await pause(60)
+    assert.equal(status(page), "2 problems.")
+    assert.deepEqual(names(page), ["10B. Mid", "921-14. Labyrinth"])
+    assert.deepEqual(page.read("sets"), ["10B,921-14", "1520F2,4A"])
+})
