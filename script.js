@@ -314,7 +314,7 @@ function useProblemset(loaded) {
     showLastDrawn(loaded.problems)
     showDataStatus()
     showRecent()
-    practice?.then((panel) => panel.render())
+    practice?.then((panel) => panel?.render())
     // The handles can finish loading first; their count waits for the list.
     if (skipState.summaries.length) showSkipStatus()
     showMatching()
@@ -604,7 +604,7 @@ function showSkipStatus() {
 }
 
 byId("handles").addEventListener("change", () => loadSkips())
-byId("handles").addEventListener("input", () => practice?.then((panel) => panel.showControls()))
+byId("handles").addEventListener("input", () => practice?.then((panel) => panel?.showControls()))
 
 const ratingKey = (handle) =>
     new URL(`${inLanguage("rating.v1")}/${encodeURIComponent(handle.toLowerCase())}.json`, window.location.href).href
@@ -641,7 +641,7 @@ byId("useRating").addEventListener("click", async () => {
     }
     button.disabled = false
 })
-byId("setLimit").addEventListener("input", () => practice?.then((panel) => panel.showControls()))
+byId("setLimit").addEventListener("input", () => practice?.then((panel) => panel?.showControls()))
 byId("setShape").value = readShape(window.location.search)
 const setForm = readSetForm(window.location.search)
 for (const [id, value] of [["setCount", setForm.count], ["setFrom", setForm.from], ["setTo", setForm.to], ["setLimit", setForm.minutes]]) {
@@ -1187,8 +1187,14 @@ const practiceHost = {
 }
 
 const mountPractice = once(() => import("./modules/practice-panel.js").then((panel) => panel.mountPractice(practiceHost)))
+// Resolves to the panel, or to undefined when its code did not come: that is
+// said in the section, and the next use of it asks for the code again.
 function openPractice() {
-    return (practice = mountPractice())
+    return (practice = mountPractice().catch((error) => {
+        console.error(error)
+        practice = null
+        byId("setStatus").textContent = errorText(error)
+    }))
 }
 
 for (const type of ["pointerdown", "focusin"]) {
@@ -1196,7 +1202,7 @@ for (const type of ["pointerdown", "focusin"]) {
 }
 byId("setForm").addEventListener("submit", (event) => {
     event.preventDefault()
-    openPractice().then((panel) => panel.build())
+    openPractice().then((panel) => panel?.build())
 })
 if (practiceSet) openPractice()
 

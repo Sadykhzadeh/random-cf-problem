@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { registerHooks } from "node:module"
 
 import strings from "../modules/strings-en.js"
 import { PROBLEMS, offline, openPage, pause, until } from "./support/page.js"
@@ -132,4 +133,27 @@ test("contest dates that fail to load are reported only while the settings still
     assert.equal(page.byId("matching").textContent, "4 problems match.")
     page.byId("since").enter("2019")
     assert.equal(page.byId("matching").textContent, strings.networkError)
+})
+
+test("a practice set whose code does not download says so, and Build the set asks for it again", async () => {
+    let lost = true
+    const hooks = registerHooks({
+        resolve(specifier, context, next) {
+            if (lost && specifier.endsWith("/practice-panel.js")) throw new TypeError("Failed to fetch dynamically imported module")
+            return next(specifier, context)
+        },
+    })
+    try {
+        const page = await openPage("?count=2")
+        await until(() => page.byId("matching").textContent === "4 problems match.")
+        page.byId("buildSet").focus()
+        await until(() => page.byId("setStatus").textContent === strings.networkError)
+        page.byId("handles").enter("")
+        lost = false
+        page.byId("buildSet").click()
+        await until(() => page.byId("setList").children.length === 2)
+        assert.equal(page.byId("setStatus").textContent, "2 problems.")
+    } finally {
+        hooks.deregister()
+    }
 })
