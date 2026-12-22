@@ -797,13 +797,26 @@ window.addEventListener("storage", ({ key }) => {
 
 const whenFormat = new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" })
 
-// With handles to skip, the draws they have solved since are marked.
+// The list is made anew whenever something it shows arrives, such as a fresh
+// problem list or what a handle has solved. The link, box or button that has the
+// focus then gets it back on the same draw's new row.
+const rowControls = () => [...byId("recentList").children].flatMap((row) =>
+    [...row.querySelectorAll("a, input, button")].map((control, place) => ({ control, id: `${row.dataset.key} ${place}` })))
+
 function showRecent() {
+    const held = rowControls().find(({ control }) => control === document.activeElement)
+    listRecent()
+    if (held) rowControls().find(({ id }) => id === held.id)?.control.focus()
+}
+
+// With handles to skip, the draws they have solved since are marked.
+function listRecent() {
     const solved = skipState.summaries.length ? skipLib.makeSkip(skipState.summaries, { starts: contestStarts ?? undefined }) : null
     byId("recent").hidden = !recent.length
     byId("recentList").replaceChildren(...recent.map((drawn) => {
         const problem = { ...drawn, name: namesByKey.get(problemKey(drawn)) ?? drawn.name }
         const item = document.createElement("li")
+        item.dataset.key = problemKey(drawn)
         item.append(problemLink(problem), " ", ratingBadge(problem))
         if (drawn.at !== undefined) {
             const when = document.createElement("time")

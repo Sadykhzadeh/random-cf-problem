@@ -168,3 +168,15 @@ test("a draw in one tab keeps the draws and ticks another tab has made", async (
     assert.deepEqual(page.read("recent").map(({ name, done }) => [name, done]), [["Watermelon", false], ["Mid", true]])
     assert.deepEqual(page.read("round"), ["10|B", "4|A"])
 })
+
+test("the focus stays on a draw in the list while what its handle solved comes in", async () => {
+    const history = held(() => ({ status: "OK", result: [{ problem: PROBLEMS[1], verdict: "OK", creationTimeSeconds: 1 }] }))
+    const recent = JSON.stringify([{ ...PROBLEMS[0], at: 2 }, { ...PROBLEMS[1], at: 1 }])
+    const page = await openPage("?skip=tourist", { store: { "random-cf-problem:recent": recent }, answers: { "user.status": history.answer } })
+    const second = () => page.byId("recentList").children[1]
+    await until(() => page.byId("matching").textContent === "4 problems match.")
+    second().querySelector("input").focus()
+    history.release()
+    await until(() => second().querySelector(".solved"))
+    assert.equal(page.document.activeElement, second().querySelector("input"))
+})
