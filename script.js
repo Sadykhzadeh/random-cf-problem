@@ -442,7 +442,7 @@ async function showDaily() {
     }
 }
 
-byId("dailyButton").addEventListener("click", showDaily)
+byId("dailyButton").addEventListener("click", () => showDaily().then(revealResult))
 
 // The handle-skip code is in its own module, loaded with the first handle
 // that is skipped; a visit without one never downloads it. Nothing reads
@@ -908,6 +908,7 @@ const needsContests = (filter) => filter.since !== undefined || filter.until !==
 // What to say when the settings leave no problem. When the handles' skips are
 // what empties them, it says so, rather than blaming the settings.
 function noneText(filter) {
+    if (filter.min > filter.max) return text.minAboveMax
     if (!emptiedBySkips(problemset.problems, filter)) return text.noMatch
     const handles = skipState.loaded.join(", ")
     return fill(byId("skipTried").checked ? text.allSolvedOrTried : text.allSolved, { handles })
@@ -1101,13 +1102,13 @@ byId("form").addEventListener("submit", async (event) => {
     disableAll()
     showMessage(text.searching)
 
-    if (readFilter().min > readFilter().max) {
-        showMessage(text.minAboveMax)
-        enableAll()
-        return
-    }
-
     try {
+        const { min, max } = readFilter()
+        if (min > max) {
+            showMessage(text.minAboveMax)
+            return
+        }
+
         const all = await readyProblems(report)
         if (!isLatest()) return
         const filter = readFilter()

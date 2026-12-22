@@ -89,3 +89,22 @@ test("the problem of the day asked for while a draw waits is the one shown and k
     assert.equal(page.read("recent"), null, "the draw that was given up is not in the history")
     assert.match(page.location.search, /daily=1/)
 })
+
+test("the card is brought into view for the problem of the day and for a range that is upside down, as for a draw", async () => {
+    const page = await openPage()
+    const card = page.byId("result")
+    card.rect = { top: -500, bottom: -300 }
+    await draw(page)
+    assert.equal(card.scrolledTo, 1)
+    page.byId("dailyButton").click()
+    await until(() => !page.byId("dailyMark").hidden)
+    await until(() => card.scrolledTo === 2)
+    page.byId("min_num").enter("2000")
+    page.byId("max_num").enter("1000")
+    await draw(page)
+    assert.equal(page.byId("name").textContent, strings.minAboveMax)
+    assert.equal(card.scrolledTo, 3)
+    page.byId("dailyButton").click()
+    await until(() => card.scrolledTo === 4)
+    assert.equal(page.byId("name").textContent, strings.minAboveMax, "the day's problem says the same of the range")
+})
