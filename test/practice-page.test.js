@@ -1,0 +1,86 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+
+import { practiceMessages } from "../modules/practice-strings.js"
+import strings from "../modules/strings-en.js"
+import { PROBLEMS, offline, openPage, pause, until } from "./support/page.js"
+
+// The practice set as it is used: opened from a link or built, ticked, swapped,
+// timed and saved, on the page's own markup (see support/page.js).
+
+const messages = practiceMessages.en
+
+const rows = (page) => page.byId("setList").children
+const names = (page) => [...rows(page)].map((row) => row.querySelector("a").textContent.replace(" (opens in a new tab)", ""))
+const boxes = (page) => rows(page).map((row) => row.querySelector("input"))
+const button = (page, text) => page.byId("practice").querySelectorAll("button").find((one) => one.textContent === text)
+const status = (page) => page.byId("setStatus").textContent
+
+const openSet = async (search, options) => {
+    const page = await openPage(search, options)
+    await until(() => rows(page).length > 0, `the set at ${search} is shown`)
+    return page
+}
+
+test("a set is built from the form, put in the address and listed among the recent ones", async () => {
+    const page = await openPage()
+    page.byId("setCount").enter("3")
+    page.byId("setTo").enter("1700")
+    page.byId("buildSet").click()
+    await until(() => rows(page).length === 3)
+    assert.deepEqual(names(page), ["4A. Watermelon", "10B. Mid", "921-14. Labyrinth"])
+    assert.equal(status(page), "3 problems.")
+    await until(() => /set=4A,10B,921-14/.test(page.location.search))
+    assert.deepEqual(page.read("sets"), ["4A,10B,921-14"])
+})
+
+test("a tick is kept with its set, counted, and there again when the set is opened from its link", async () => {
+    const first = await openSet("?set=1520F2,4A")
+    boxes(first)[1].click()
+    assert.equal(first.byId("setProgress").textContent, "1 of 2 done")
+    const again = await openSet("?set=1520F2,4A", { store: first.store })
+    assert.deepEqual(boxes(again).map((box) => box.checked), [false, true])
+    button(again, messages.untickAll).click()
+    assert.deepEqual(boxes(again).map((box) => box.checked), [false, false])
+    assert.equal(again.byId("setProgress").textContent, "0 of 2 done")
+})
+
+test("a replaced problem leaves the ticks and the running timer with the set", async () => {
+    const page = await openSet("?set=4A,10B&minutes=30&to=3000")
+    boxes(page)[0].click()
+    page.byId("startSession").click()
+    assert.match(page.byId("sessionClock").textContent, /^Time left (30:00|29:59)$/)
+    rows(page)[1].querySelector("button").click()
+    await until(() => /replaced with/.test(status(page)))
+    assert.deepEqual(names(page), ["4A. Watermelon", "921-14. Labyrinth"])
+    assert.equal(page.document.activeElement, rows(page)[1].querySelector("button"))
+    assert.deepEqual(page.read("ticks").map(({ key, done }) => [key, done]), [["4A,921-14", ["4A"]]])
+    assert.equal(page.read("session").key, "4A,921-14")
+    assert.match(page.byId("sessionClock").textContent, /^Time left/)
+    button(page, messages.pauseTimer).click()
+    assert.equal(page.read("session").paused, true)
+})
+
+test("Check my submissions ticks what the handles have solved", async () => {
+    const result = [{ problem: PROBLEMS[0], verdict: "OK", creationTimeSeconds: 1 }]
+    const page = await openSet("?set=1520F2,4A&skip=tourist", { answers: { "user.status": () => ({ status: "OK", result }) } })
+    page.byId("checkSubmissions").click()
+    await until(() => boxes(page)[1].checked)
+    assert.equal(status(page), "Ticked 1 problem the handles have solved.")
+    assert.equal(boxes(page)[0].checked, false)
+})
+
+test("a progress file brings its ticks to the set on screen, and one that is not such a file is refused", async () => {
+    const page = await openSet("?set=1520F2,4A")
+    const load = (text) => {
+        const input = page.byId("practice").querySelectorAll("input").find((one) => one.type === "file")
+        input.files = [new Blob([text])]
+        input.fire("change")
+    }
+    load("{}")
+    await until(() => status(page) === messages.progressBad)
+    load(JSON.stringify({ ticks: [{ key: "1520F2,4A", done: ["4A"], at: 5 }], sets: ["10B"] }))
+    await until(() => status(page) === messages.progressLoaded)
+    assert.deepEqual(boxes(page).map((box) => box.checked), [false, true])
+    assert.deepEqual(page.read("sets"), ["1520F2,4A", "10B"])
+})
