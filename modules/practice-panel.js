@@ -274,7 +274,8 @@ export const mountPractice = (host) => {
     }
 
     // The session of the set on screen goes on where it was, if it has not
-    // been dropped; a session for another set is forgotten.
+    // been dropped; a session for another set is forgotten. With no set on
+    // screen, as when the page is opened without one, it is left for its own.
     function resumeSession() {
         const key = encodeSet(setIds)
         const stored = readSession()
@@ -287,7 +288,7 @@ export const mountPractice = (host) => {
             byId("sessionClock").textContent = ""
             showTitle("")
             showPause()
-            if (stored) writeSession(null)
+            if (stored && setIds.length) writeSession(null)
             return
         }
         if (timedKey !== key) follow(session)

@@ -151,3 +151,15 @@ test("a progress file is used for the visit, and said not to be saved, when stor
     await until(() => status(page) === messages.progressNotSaved)
     assert.equal(boxes(page)[1].checked, true)
 })
+
+test("the practice section used with no set on screen leaves a running timer to its set", async () => {
+    const session = { key: "1520F2,4A", started: 1, limit: 1800000, spent: 60000, seen: Date.now(), said: [], paused: true }
+    const store = { "random-cf-problem:session": JSON.stringify(session), "random-cf-problem:sets": JSON.stringify(["1520F2,4A"]) }
+    const page = await openPage("", { store })
+    await until(() => /match/.test(page.byId("matching").textContent))
+    page.byId("setCount").focus()
+    await until(() => button(page, messages.openSet))
+    assert.equal(page.read("session")?.key, "1520F2,4A")
+    button(page, messages.openSet).click()
+    assert.equal(page.byId("sessionClock").textContent, "Paused, 29:00 left")
+})
