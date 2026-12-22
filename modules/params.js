@@ -62,7 +62,7 @@ export const readParams = (search) => {
         minSolved: solvers(params.get("solved")),
         divisions: divisions(params.get("div")),
         letters: letters(params.get("letter")),
-        tags: (params.get("tags") ?? "").split(",").map((tag) => tag.trim()).filter(Boolean),
+        tags: (params.get("tags") ?? "").split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean),
         mode: params.get("any") === "1" ? "any" : params.get("none") === "1" ? "none" : "all",
         nospecial: params.get("nospecial") === "1",
         handles: (params.get("skip") ?? "").trim(),

@@ -9,6 +9,7 @@ import ru from "../modules/strings-ru.js"
 
 test("the address beats the remembered choice, which beats the browser", () => {
     assert.equal(pickLanguage("?lang=ru", "en", ["en-US"]), "ru")
+    assert.equal(pickLanguage("?lang=RU", "en", ["en-US"]), "ru", "in capitals too")
     assert.equal(pickLanguage("", "ru", ["en-US"]), "ru")
     assert.equal(pickLanguage("", null, ["de-DE", "ru-RU", "en"]), "ru")
     assert.equal(pickLanguage("", null, ["uk"]), "en")
