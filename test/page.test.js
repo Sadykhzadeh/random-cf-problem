@@ -1,0 +1,54 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+
+import strings from "../modules/strings-en.js"
+import { openPage, until } from "./support/page.js"
+
+// What the page does when it is used: script.js run on the page's own markup,
+// with Codeforces answered from fixtures (see support/page.js).
+
+const drawn = (page) => page.byId("name").querySelector("a")
+
+const draw = async (page) => {
+    page.byId("start").click()
+    await until(() => !page.byId("start").disabled, "the draw ended")
+}
+
+test("a draw shows a problem the settings leave, keeps it in the history and puts the settings in the address", async () => {
+    const page = await openPage("?min=1400&max=1600")
+    page.byId("start").focus()
+    await draw(page)
+    assert.equal(drawn(page).href, "https://codeforces.com/problemset/problem/10/B")
+    assert.equal(page.byId("tags").textContent, "Topics: dp")
+    assert.equal(page.document.activeElement, page.byId("start"), "the button has the focus again")
+    assert.deepEqual(page.read("recent").map((entry) => entry.name), ["Mid"])
+    assert.equal(page.byId("recent").hidden, false)
+    await until(() => page.location.search === "?lang=en&min=1400&max=1600")
+    assert.equal(page.read("settings").min, "1400")
+})
+
+test("R draws from anywhere but a field, and says when no problem matches", async () => {
+    const page = await openPage("?min=3000")
+    await until(() => page.byId("matching").textContent === strings.noMatch)
+    page.key("r", page.byId("min_num"))
+    assert.equal(page.byId("start").disabled, false, "typing in a field does not draw")
+    page.key("r")
+    assert.equal(page.byId("start").disabled, true)
+    await until(() => page.byId("name").textContent === strings.noMatch)
+})
+
+test("the page draws and says nothing is wrong when the browser refuses it storage", async () => {
+    const page = await openPage("", { storage: { blocked: true } })
+    await draw(page)
+    assert.ok(drawn(page))
+    assert.equal(page.byId("recentList").children.length, 1, "the history is kept for the visit")
+    assert.deepEqual(page.logged, [])
+})
+
+test("a draw skips what the handle has solved and names the handle when that is everything", async () => {
+    const solved = [{ problem: { contestId: 10, index: "B", name: "Mid", rating: 1500 }, verdict: "OK", creationTimeSeconds: 1 }]
+    const page = await openPage("?min=1400&max=1600&skip=tourist", { answers: { "user.status": () => ({ status: "OK", result: solved }) } })
+    await until(() => page.byId("handlesStatus").textContent === "Skipping 1 problem solved by tourist.")
+    await draw(page)
+    assert.equal(page.byId("name").textContent, "Every problem these settings match is solved by tourist.")
+})
