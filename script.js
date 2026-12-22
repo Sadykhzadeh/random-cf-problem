@@ -432,7 +432,7 @@ byId("dailyButton").addEventListener("click", showDaily)
 
 // The handle-skip code is in its own module, loaded with the first handle
 // that is skipped; a visit without one never downloads it. Nothing reads
-// skipLib before loadSkips has awaited it.
+// skipLib or the history of a handle before loadSkips has awaited it.
 const once = (load) => {
     let kept
     return () => (kept ??= load().catch((error) => {
@@ -441,133 +441,21 @@ const once = (load) => {
     }))
 }
 let skipLib = null
+let loadSolved = null
 const loadSkipModule = once(() => import("./modules/skip.js").then((lib) => {
     skipLib = lib
-    pruneSolved().catch(() => {})
+    loadSolved = lib.solvedLoader({
+        lang,
+        request: politeFetch,
+        openCache,
+        folder: new URL(`${inLanguage("solved.v3")}/`, window.location.href).href,
+        failure: (response, json, handle) => handleFailure(response.status, json, handle, text),
+        renewed: (handle) => {
+            if (skipState.handles.some((h) => h.toLowerCase() === handle.toLowerCase())) loadSkips()
+        },
+    })
     return lib
 }))
-
-// What the handles in "Skip solved by" have solved. user.status returns
-// every submission a handle ever made - 3.2 MB for tourist - so only a
-// summary is kept, in the Cache API next to the problemset, for ten
-// minutes; an older one is used at once and refreshed behind it. The
-// summary names problems as the problemset does, in the page's language.
-const SOLVED_FRESH_FOR = 10 * 60 * 1000
-const solvedInMemory = new Map()
-// Handles being refreshed behind the scenes. Each one that finishes loads
-// the handles again, and the others, still on their old copy, must not be
-// fetched a second time.
-const refreshingSolved = new Set()
-
-const solvedCacheKey = (handle) =>
-    new URL(`${inLanguage("solved.v3")}/${encodeURIComponent(handle.toLowerCase())}.json`, window.location.href).href
-
-// A summary is kept while its handle is used, since each refresh restamps it,
-// and for no longer than this, or beyond the newest of this many.
-const SOLVED_KEPT_FOR = 30 * 24 * 60 * 60 * 1000
-const SOLVED_KEPT_MAX = 20
-
-async function savedAtOf(cache, request) {
-    try {
-        const response = await cache.match(request)
-        const stamp = Number(response.headers.get("X-Saved-At"))
-        // Summaries stored before the stamp was added carry it in the body.
-        return stamp > 0 ? stamp : (await response.json()).savedAt ?? 0
-    } catch {
-        return 0
-    }
-}
-
-// Summaries kept in an older shape are never read again, and the rest are
-// pruned, so the cache does not grow with every handle ever typed.
-async function pruneSolved() {
-    const cache = await openCache()
-    if (!cache) return
-    const prefix = new URL(`${inLanguage("solved.v3")}/`, window.location.href).href
-    const entries = []
-    for (const request of await cache.keys()) {
-        if (/\/solved\.v[12]\//.test(request.url)) cache.delete(request).catch(() => {})
-        else if (request.url.startsWith(prefix)) entries.push({ request, savedAt: await savedAtOf(cache, request) })
-    }
-    for (const { request } of skipLib.staleSummaries(entries, Date.now(), { maxAge: SOLVED_KEPT_FOR, maxCount: SOLVED_KEPT_MAX })) {
-        cache.delete(request).catch(() => {})
-    }
-}
-
-
-async function readSolved(handle) {
-    const remembered = solvedInMemory.get(handle.toLowerCase())
-    if (remembered) return remembered
-    const cache = await openCache()
-    if (!cache) return null
-    try {
-        const response = await cache.match(solvedCacheKey(handle))
-        const entry = response && await response.json()
-        if (!entry || !Number.isFinite(entry.savedAt) || !Array.isArray(entry.summary?.solved)) return null
-        // A digest that does not look like one is dropped, and everything is read next time.
-        const digest = entry.digest
-        const sound = Number.isFinite(digest?.cutoff) && Number.isFinite(digest.builtAt) && Number.isFinite(digest.count) &&
-            ["solved", "tried", "problems", "starts"].every((field) => Array.isArray(digest.state?.[field]))
-        return sound ? entry : { ...entry, digest: undefined }
-    } catch {
-        return null
-    }
-}
-
-// `newest` asks for that many of the latest submissions rather than all of
-// them: jiangly's 11000 come to 499 KB over the wire, the newest 300 to 16 KB.
-async function fetchSubmissions(handle, newest) {
-    const { response, json } = await politeFetch(
-        `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}&lang=${lang}` +
-        (newest ? `&from=1&count=${newest}` : ""))
-    if (!response.ok || !json || json.status !== "OK" || !Array.isArray(json.result)) {
-        throw handleFailure(response.status, json, handle, text)
-    }
-    return json.result
-}
-
-// A summary replaced by a fresh one adds the newest submissions to what the
-// older ones came to (the digest kept with it, see advance() in skip.js)
-// rather than reading the whole history again. That is not possible with no
-// digest, when it is a few days old, or when the newest 300 do not reach back
-// to the part it has; then everything is read.
-async function fetchSolved(handle, previous) {
-    const now = () => Math.floor(Date.now() / 1000)
-    let digest = skipLib.isUsableDigest(previous?.digest, now()) ? previous.digest : null
-    let submissions = null
-    if (digest) {
-        const newest = await fetchSubmissions(handle, skipLib.NEWEST_COUNT)
-        if (skipLib.reachesDigest(digest, newest, skipLib.NEWEST_COUNT)) submissions = newest
-    }
-    if (!submissions) {
-        digest = skipLib.emptyDigest(now())
-        submissions = await fetchSubmissions(handle)
-    }
-    const result = skipLib.advance(digest, submissions, now())
-    const entry = { savedAt: Date.now(), summary: result.summary, digest: result.digest }
-    solvedInMemory.set(handle.toLowerCase(), entry)
-    const cache = await openCache()
-    if (cache) {
-        cache.put(solvedCacheKey(handle), new Response(JSON.stringify(entry), {
-            headers: { "Content-Type": "application/json", "X-Saved-At": String(entry.savedAt) },
-        })).then(pruneSolved).catch(() => {})
-    }
-    return entry
-}
-
-async function loadSolved(handle) {
-    const saved = await readSolved(handle)
-    if (!saved) return fetchSolved(handle)
-    const key = handle.toLowerCase()
-    solvedInMemory.set(key, saved)
-    if (isStale(saved.savedAt, Date.now(), SOLVED_FRESH_FOR) && !refreshingSolved.has(key)) {
-        refreshingSolved.add(key)
-        fetchSolved(handle, saved).then(() => {
-            if (skipState.handles.some((h) => h.toLowerCase() === key)) loadSkips()
-        }, (error) => console.error(error)).finally(() => refreshingSolved.delete(key))
-    }
-    return saved
-}
 
 // When each contest started, so a problem solved in a parallel round is
 // recognised however far apart the two are numbered (see makeSkip), and
@@ -1198,7 +1086,7 @@ async function readyProblems(report) {
     if (key !== skipState.key || retry) {
         report(fill(text.loadingHandles, { handles: handles.join(", ") }))
         await (key !== skipState.key && skipLoadingKey === key ? skipLoading : loadSkips())
-    } else if (skipState.summaries.length && Date.now() - skipState.loadedAt > SOLVED_FRESH_FOR) {
+    } else if (skipState.summaries.length && Date.now() - skipState.loadedAt > skipLib.SOLVED_FRESH_FOR) {
         // In a tab left open, what the handles have solved since is
         // fetched behind this draw, in time for the next one.
         loadSkips()
