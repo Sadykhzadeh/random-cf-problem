@@ -471,6 +471,16 @@ test("a contest whose start time is not a number is left out when packed", () =>
     assert.deepEqual(packed, [[2, 1700000000, "2"]])
 })
 
+test("a contest listed without its number is left out, and the others are still read", () => {
+    const packed = packContestStarts([
+        { name: "Codeforces Round 1 (Div. 2)", startTimeSeconds: 1700000000 },
+        null,
+        { id: 2, name: "Codeforces Round 2 (Div. 2)", startTimeSeconds: 1700000000 },
+    ])
+    assert.deepEqual([...unpackContestStarts(packed)], [[2, 1700000000]])
+    assert.deepEqual([...unpackContestDivisions(packed)], [[2, ["2"]]])
+})
+
 test("a contest name says which divisions it is for", () => {
     assert.deepEqual(contestDivisions("Codeforces Round 942 (Div. 1)"), ["1"])
     assert.deepEqual(contestDivisions("Codeforces Round 1131 (Div. 3)"), ["3"])

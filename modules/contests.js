@@ -17,9 +17,10 @@ export const contestDivisions = (name) => {
 
 // contest.list boiled down to [contest, start time, divisions] triples, the
 // divisions as its name gives them and as one string, and back to maps;
-// anything that does not read back cleanly is no data at all.
+// anything that does not read back cleanly is no data at all, so an entry with
+// no number or start time is left out here rather than losing the rest.
 export const packContestStarts = (contests) =>
-    contests.filter((contest) => Number.isFinite(contest.startTimeSeconds))
+    contests.filter((contest) => Number.isFinite(contest?.id) && Number.isFinite(contest.startTimeSeconds))
         .map((contest) => [contest.id, contest.startTimeSeconds, contestDivisions(contest.name).join(",")])
 
 // The problemset lists the problems two parallel rounds share under one of
