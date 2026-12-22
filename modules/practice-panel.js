@@ -112,6 +112,9 @@ export const mountPractice = (host) => {
     const { readTicks, writeTicks, readSession, writeSession, readRecentSets, writeRecentSets } = openStore()
     const everyTick = () => readTicks().flatMap((entry) => entry.done)
     let setIds = decodeSet(host.initialSet)
+    // A link whose set has no problem that can be read says so, until a set is
+    // built or opened.
+    const unreadable = host.initialSet && !setIds.length ? messages.setUnreadable : ""
     let setFound = []
     let done = []
     // The timer shows the session of the set on screen, and runs only while
@@ -362,7 +365,7 @@ export const mountPractice = (host) => {
         showRecentSets()
         showControls()
         resumeSession()
-        const headline = note ?? (found.length ? fill(countText(messages, "setCountText", found.length, host.lang), { count: found.length }) : "")
+        const headline = note ?? (found.length ? fill(countText(messages, "setCountText", found.length, host.lang), { count: found.length }) : setIds.length ? "" : unreadable)
         const lost = missing.length ? fill(countText(messages, "setMissing", missing.length, host.lang), { count: missing.length }) : ""
         byId("setStatus").textContent = [headline, lost].filter(Boolean).join(" ")
         showProgress()

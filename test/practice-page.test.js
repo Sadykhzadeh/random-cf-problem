@@ -211,3 +211,13 @@ test("a replacement that was still loading when another set was opened replaces 
     assert.deepEqual(names(page), ["10B. Mid", "921-14. Labyrinth"])
     assert.deepEqual(page.read("sets"), ["10B,921-14", "1520F2,4A"])
 })
+
+test("a link whose set cannot be read says so instead of showing nothing", async () => {
+    const page = await openPage("?set=watermelon,,4")
+    await until(() => status(page) === messages.setUnreadable)
+    await until(() => page.byId("matching").textContent === "4 problems match.")
+    assert.equal(status(page), messages.setUnreadable, "also once the list is in")
+    page.byId("setCount").enter("1")
+    page.byId("buildSet").click()
+    await until(() => status(page) === "1 problem.")
+})
