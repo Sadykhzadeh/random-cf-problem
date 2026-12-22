@@ -4,14 +4,15 @@
 // loadContestStarts in script.js).
 
 // The divisions a contest is for, as its name says: 1 to 4, "edu" for an
-// Educational round, whose "Rated for Div. 2" is not a Div. 2 round, or "global"
-// for a Global round, which names no division. A cup names none.
+// Educational round, whose "Rated for Div. 2" is not a Div. 2 round, and "global"
+// for a Global round, beside the divisions it names: from 29 on they are called
+// "Codeforces Global Round 29 (Div. 1 + Div. 2)". A round only based on a Global
+// round is not one. A cup names none.
 export const contestDivisions = (name) => {
     const text = String(name ?? "")
     if (/educational/i.test(text)) return ["edu"]
     const numbers = [...text.matchAll(/Div[.]?[ ]*([1-4])/gi)].map((match) => match[1])
-    if (!numbers.length && /global round/i.test(text)) return ["global"]
-    return [...new Set(numbers)].sort()
+    return [...new Set(numbers)].sort().concat(/^codeforces global round/i.test(text) ? "global" : [])
 }
 
 // contest.list boiled down to [contest, start time, divisions] triples, the
@@ -37,7 +38,7 @@ export const unpackContestDivisions = (packed, problems = []) => {
         if (!Array.isArray(item) || !Number.isFinite(item[0]) || typeof item[2] !== "string") return null
         const own = item[2] ? item[2].split(",") : []
         divisions.set(item[0], own)
-        if (!own.length || own[0] === "edu" || own[0] === "global") continue
+        if (!own.length || own[0] === "edu" || own.includes("global")) continue
         if (!together.has(item[1])) together.set(item[1], [])
         together.get(item[1]).push(item[0])
     }

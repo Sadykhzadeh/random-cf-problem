@@ -469,7 +469,8 @@ test("a contest name says which divisions it is for", () => {
     // Rated for Div. 2 is what Educational rounds say, and they are a kind of their own.
     assert.deepEqual(contestDivisions("Educational Codeforces Round 196 (Rated for Div. 2)"), ["edu"])
     assert.deepEqual(contestDivisions("Codeforces Global Round 27"), ["global"])
-    assert.deepEqual(contestDivisions("Codeforces Round 1 (Div. 2, based on Global Round 2)"), ["2"], "a division in the name wins")
+    assert.deepEqual(contestDivisions("Codeforces Global Round 31 (Div. 1 + Div. 2)"), ["1", "2", "global"], "the later Global rounds name their divisions too")
+    assert.deepEqual(contestDivisions("Codeforces Round 1 (Div. 2, based on Global Round 2)"), ["2"], "a round based on a Global one is not one")
     assert.deepEqual(contestDivisions("Codeforces Round 5 (Based on Some Cup)"), [], "a cup names none")
     assert.deepEqual(contestDivisions(undefined), [])
 })
@@ -489,6 +490,7 @@ test("of two parallel rounds, the one that lists the shared problems counts for 
         { id: 1973, name: "Codeforces Round 943 (Div. 3)", startTimeSeconds: 1714500000 },
         { id: 1974, name: "Educational Codeforces Round 1 (Rated for Div. 2)", startTimeSeconds: 1714487700 },
         { id: 1975, name: "Codeforces Global Round 1", startTimeSeconds: 1714487700 },
+        { id: 1976, name: "Codeforces Global Round 31 (Div. 1 + Div. 2)", startTimeSeconds: 1714487700 },
         { id: 2300, name: "Codeforces Round 9 (Div. 4)" },
     ]
     // 1972 keeps the two problems only Div. 2 had; the rest of its round is under 1967.
@@ -499,7 +501,7 @@ test("of two parallel rounds, the one that lists the shared problems counts for 
     const packed = JSON.parse(JSON.stringify(packContestStarts(contests)))
     const divisions = unpackContestDivisions(packed, problems)
     assert.deepEqual([...divisions], [
-        [1967, ["1", "2"]], [1972, ["2"]], [1973, ["3"]], [1974, ["edu"]], [1975, ["global"]],
+        [1967, ["1", "2"]], [1972, ["2"]], [1973, ["3"]], [1974, ["edu"]], [1975, ["global"]], [1976, ["1", "2", "global"]],
     ])
     assert.equal(unpackContestDivisions(null, problems), null)
     assert.equal(unpackContestDivisions([[1967, 1714487700]], problems), null, "a copy kept before divisions were")
