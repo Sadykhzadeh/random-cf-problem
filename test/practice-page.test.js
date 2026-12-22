@@ -122,3 +122,32 @@ test("a tick in one tab keeps the ticks another tab has made on the same set", a
     boxes(page)[0].click()
     assert.deepEqual(page.read("ticks")[0].done, ["4A", "1520F2"])
 })
+
+for (const state of ["blocked", "full"]) {
+    test(`with storage ${state}, a set keeps its ticks, its timer and its place in the list for the visit`, async () => {
+        const result = [{ problem: PROBLEMS[0], verdict: "OK", creationTimeSeconds: 1 }]
+        const store = state === "full" ? { "random-cf-problem:ticks": JSON.stringify([{ key: "1520F2,4A", done: ["1520F2"], at: 5 }]) } : {}
+        const page = await openSet("?set=1520F2,4A&minutes=30&to=3000&skip=tourist", {
+            store, storage: { [state]: true }, answers: { "user.status": () => ({ status: "OK", result }) },
+        })
+        page.byId("startSession").click()
+        page.byId("checkSubmissions").click()
+        await until(() => /Ticked 1/.test(status(page)))
+        assert.equal(boxes(page)[1].checked, true, "what the page says is ticked is")
+        rows(page)[0].querySelector("button").click()
+        await until(() => /replaced with/.test(status(page)))
+        assert.deepEqual(boxes(page).map((box) => box.checked), [false, true])
+        assert.match(page.byId("sessionClock").textContent, /^Time left/, "the timer goes on")
+        assert.match(page.byId("practice").textContent, /1 of 2 done Open/, "the set is among the recent ones")
+        assert.deepEqual(page.logged, [])
+    })
+}
+
+test("a progress file is used for the visit, and said not to be saved, when storage is full", async () => {
+    const page = await openSet("?set=1520F2,4A", { storage: { full: true } })
+    const input = page.byId("practice").querySelectorAll("input").find((one) => one.type === "file")
+    input.files = [new Blob([JSON.stringify({ ticks: [{ key: "1520F2,4A", done: ["4A"], at: 5 }] })])]
+    input.fire("change")
+    await until(() => status(page) === messages.progressNotSaved)
+    assert.equal(boxes(page)[1].checked, true)
+})

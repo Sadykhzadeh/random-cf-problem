@@ -49,68 +49,43 @@ import { practiceMessages } from "./practice-strings.js"
 const byId = (id) => document.getElementById(id)
 
 const TICKS_KEY = "random-cf-problem:ticks"
-
-// Ticks are kept in localStorage; when it is missing or unreadable there are
-// none, and a tick made then is simply not remembered.
-function readTicks() {
-    try {
-        return unpackTicks(JSON.parse(localStorage.getItem(TICKS_KEY)))
-    } catch {
-        return []
-    }
-}
-
-const everyTick = () => readTicks().flatMap((entry) => entry.done)
-
-function writeTicks(entries) {
-    try {
-        localStorage.setItem(TICKS_KEY, JSON.stringify(entries))
-        return true
-    } catch {
-        // Remembering the ticks is a convenience, not a requirement.
-        return false
-    }
-}
-
 const SESSION_KEY = "random-cf-problem:session"
-
-// A timed session is kept with the time it has spent, so it survives a reload. Only one
-// is kept, for the set it was started on.
-function readSession() {
-    try {
-        return JSON.parse(localStorage.getItem(SESSION_KEY))
-    } catch {
-        return null
-    }
-}
-
-function writeSession(session) {
-    try {
-        if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session))
-        else localStorage.removeItem(SESSION_KEY)
-    } catch {
-        // Without storage a session lasts for this visit only.
-    }
-}
-
 const RECENT_SETS_KEY = "random-cf-problem:sets"
 
-// The sets built or opened lately, by address. Without storage there is no list.
-function readRecentSets() {
-    try {
-        return unpackRecentSets(JSON.parse(localStorage.getItem(RECENT_SETS_KEY)))
-    } catch {
-        return []
+// What the practice set remembers, in localStorage: the ticks of every set, the
+// one timed session, kept with the time it has spent so it survives a reload,
+// and the addresses of the sets built or opened lately. Where the browser keeps
+// nothing, because storage is blocked or full, it is remembered for this visit
+// instead, so a set still works until the page is closed. A write says whether
+// it will outlast the visit.
+const openStore = () => {
+    const unsaved = new Map()
+    const read = (key) => {
+        if (unsaved.has(key)) return unsaved.get(key)
+        try {
+            return JSON.parse(localStorage.getItem(key))
+        } catch {
+            return null
+        }
     }
-}
-
-function writeRecentSets(keys) {
-    try {
-        localStorage.setItem(RECENT_SETS_KEY, JSON.stringify(keys))
-        return true
-    } catch {
-        // The list is a convenience, not a requirement.
-        return false
+    const write = (key, value) => {
+        try {
+            if (value === null) localStorage.removeItem(key)
+            else localStorage.setItem(key, JSON.stringify(value))
+            unsaved.delete(key)
+            return true
+        } catch {
+            unsaved.set(key, value)
+            return false
+        }
+    }
+    return {
+        readTicks: () => unpackTicks(read(TICKS_KEY)),
+        writeTicks: (entries) => write(TICKS_KEY, entries),
+        readSession: () => read(SESSION_KEY),
+        writeSession: (session) => write(SESSION_KEY, session),
+        readRecentSets: () => unpackRecentSets(read(RECENT_SETS_KEY)),
+        writeRecentSets: (keys) => write(RECENT_SETS_KEY, keys),
     }
 }
 
@@ -123,6 +98,8 @@ const ratingField = (id, fallback) => {
 export const mountPractice = (host) => {
     const { text } = host
     const messages = practiceMessages[host.lang] ?? practiceMessages.en
+    const { readTicks, writeTicks, readSession, writeSession, readRecentSets, writeRecentSets } = openStore()
+    const everyTick = () => readTicks().flatMap((entry) => entry.done)
     let setIds = decodeSet(host.initialSet)
     let setFound = []
     let done = []
@@ -190,13 +167,11 @@ export const mountPractice = (host) => {
             return
         }
         const merged = mergeProgress({ ticks: readTicks(), sets: readRecentSets() }, incoming)
-        if (!writeTicks(merged.ticks) || !writeRecentSets(merged.sets)) {
-            byId("setStatus").textContent = messages.progressNotSaved
-            return
-        }
-        const note = merged.left
-            ? fill(countText(messages, "progressLeft", merged.left, host.lang), { count: KEPT_SETS, left: merged.left })
-            : messages.progressLoaded
+        const saved = [writeTicks(merged.ticks), writeRecentSets(merged.sets)].every(Boolean)
+        const note = !saved ? messages.progressNotSaved
+            : merged.left
+                ? fill(countText(messages, "progressLeft", merged.left, host.lang), { count: KEPT_SETS, left: merged.left })
+                : messages.progressLoaded
         render(note)
     })
 
