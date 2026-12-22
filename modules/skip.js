@@ -127,8 +127,10 @@ const PARALLEL_GAP = 7
 // same second (`starts` maps a contest to its start time), or in one
 // numbered up to PARALLEL_GAP away, as an online mirror of an onsite round is.
 // Round 942 is 1967 for Div. 1 and 1972 for Div. 2, and the problemset
-// lists its shared problems under 1967 only. With `includeTried`, the same
-// goes for a problem tried there.
+// lists its shared problems under 1967 only. A submission made before the
+// round's problems were rated carries no rating, and neither does the saved
+// history until it is read again, so there the name and the start time are
+// enough. With `includeTried`, the same goes for a problem tried there.
 export const makeSkip = (summaries, { includeTried = false, starts = new Map() } = {}) => {
     const keys = new Map()
     const names = new Map()
@@ -158,9 +160,12 @@ export const makeSkip = (summaries, { includeTried = false, starts = new Map() }
         const solvedIn = names.get(problem.name)
         if (!solvedIn) return false
         const start = starts.get(problem.contestId)
-        return solvedIn.some(([contestId, rating, solvedStart]) =>
-            contestId !== problem.contestId && rating === (problem.rating ?? null) &&
-            (Math.abs(contestId - problem.contestId) <= PARALLEL_GAP || (start !== undefined && start === solvedStart)))
+        return solvedIn.some(([contestId, rating, solvedStart]) => {
+            if (contestId === problem.contestId) return false
+            const together = start !== undefined && start === solvedStart
+            if (rating !== (problem.rating ?? null)) return together && rating === null
+            return together || Math.abs(contestId - problem.contestId) <= PARALLEL_GAP
+        })
     }
 }
 

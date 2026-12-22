@@ -302,6 +302,16 @@ test("a problem solved in the parallel round counts, a namesake elsewhere does n
         { contestId: 1950, index: "A", name: "Far Apart", rating: 1400 }), false, "no start times, no match")
 })
 
+// Ratings come days after a round, while a saved history is read again every
+// three days, so for a while it holds no rating for a problem the list has one for.
+test("a problem solved in the parallel round before it was rated counts once the list rates it", () => {
+    const solved = [{ solved: ["1972|C"], tried: [], names: [["Shared", [[1972, null, 1714487700]]]] }]
+    const skip = makeSkip(solved, { starts: new Map([[1967, 1714487700], [1970, 1714400000]]) })
+    assert.equal(skip({ contestId: 1967, index: "A", name: "Shared", rating: 1500 }), true)
+    assert.equal(skip({ contestId: 1967, index: "B", name: "Other", rating: 1500 }), false)
+    assert.equal(skip({ contestId: 1970, index: "A", name: "Shared", rating: 1500 }), false, "a neighbour that started at another time is told apart by the rating")
+})
+
 test("a namesake seven contests away counts as the parallel round, one eight away does not", () => {
     const mirror = makeSkip([{ solved: ["566|X"], tried: [], names: [["Matching Names", [[566, 2300, null]]]] }])
     assert.equal(mirror({ contestId: 559, index: "F", name: "Matching Names", rating: 2300 }), true)
