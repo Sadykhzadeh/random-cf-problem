@@ -594,6 +594,15 @@ test("a round draws every problem once before any comes up again", () => {
     assert.deepEqual([...next.drawn], [problemKey(next.problem)], "the round starts again with this one")
 })
 
+test("a small list used up starts only its own problems again, not those drawn from a larger one", () => {
+    const small = [{ contestId: 1, index: "A" }, { contestId: 1, index: "B" }]
+    const large = [...small, { contestId: 2, index: "A" }, { contestId: 2, index: "B" }]
+    const again = drawFromRound(small, new Set(["2|A", "1|A", "1|B"]), () => 0)
+    assert.deepEqual([...again.drawn], ["2|A", "1|A"])
+    const seen = [1, 2].reduce((drawn) => drawFromRound(large, drawn, () => 0).drawn, again.drawn)
+    assert.equal(seen.size, 4, "the larger list goes on with the two it has left")
+})
+
 test("a round ignores keys drawn outside the list, and an empty list draws nothing", () => {
     const list = [{ contestId: 1, index: "A" }, { contestId: 1, index: "B" }]
     const drawn = new Set(["9|Z", "1|A"])

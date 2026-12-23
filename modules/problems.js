@@ -140,13 +140,15 @@ export const pickOne = (list, random = Math.random) =>
 
 // A round of draws: every problem of the list comes up once before any comes
 // up again. `drawn` holds the keys drawn so far in the round, and the result
-// holds them with the problem just drawn added. Once the list is used up, a
-// new round starts with that problem alone.
+// holds them with the problem just drawn added. Once the list is used up, its
+// own keys start a new round with that problem alone; the ones other settings
+// have drawn stay, so going back to those does not repeat them.
 export const drawFromRound = (list, drawn, random = Math.random) => {
     const fresh = list.filter((problem) => !drawn.has(problemKey(problem)))
     const problem = pickOne(fresh.length ? fresh : list, random)
     if (!problem) return { problem, drawn }
-    const next = fresh.length ? new Set(drawn) : new Set()
+    const next = new Set(drawn)
+    if (!fresh.length) for (const used of list) next.delete(problemKey(used))
     next.add(problemKey(problem))
     return { problem, drawn: next }
 }
