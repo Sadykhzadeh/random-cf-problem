@@ -30,6 +30,12 @@ test("on a touch screen the small buttons, links and labels are at least 32px ta
     assert.ok([...touch.matchAll(/min-height:\s*(\d+)px/g)].every((match) => Number(match[1]) >= 32))
 })
 
+test("what is hidden stays hidden whatever display another rule gives it", () => {
+    const touch = blockOf("@media (pointer: coarse)")
+    assert.match(touch, /button[^{}]*\{[^}]*display:/, "the touch sizes set display on the buttons, hidden ones too")
+    assert.match(css, /^\[hidden\] \{\s*display: none !important\s*\}/m)
+})
+
 test("the mouse layout does not take the touch sizes", () => {
     assert.ok(!/min-height:\s*36px/.test(css.replace(blockOf("@media (pointer: coarse)"), "")))
 })

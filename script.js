@@ -417,16 +417,19 @@ async function showDaily() {
     drawStarted = true
     showMessage(text.searching)
     try {
-        const { todaysProblem, streakAfter } = await import("./modules/daily.js")
+        const { keptPick, todaysProblem, streakAfter } = await import("./modules/daily.js")
+        // What the day's problem is picked by; hiding its topics is not part of it.
+        const settings = () => writeParams({ ...currentSettings(), hide: false })
         await todaysProblem({
             prepare: () => readyProblems(report),
+            kept: (problems, day) => keptPick(readStored(DAILY_KEY), problems, day, settings()),
             starts: loadContestStarts,
             filter: readFilter,
             none: (settings) => report(noneText(settings)),
             show: (problem, day) => {
                 if (!isLatest()) return
                 const streak = streakAfter(readStored(DAILY_KEY), day)
-                saveStored(DAILY_KEY, streak)
+                saveStored(DAILY_KEY, { ...streak, pick: { day, settings: settings(), key: problemKey(problem) } })
                 showProblem(problem, day, streak.count)
             },
         })
@@ -530,7 +533,7 @@ let skipPredicate = null
 
 const handlesKey = (handles) => handles.map((h) => h.toLowerCase()).join(",")
 
-function loadSkips() {
+function loadSkips({ fresh = false } = {}) {
     const { handles, dropped } = parseHandles(byId("handles").value)
     const key = handlesKey(handles)
     const status = byId("handlesStatus")
@@ -543,10 +546,14 @@ function loadSkips() {
         // Set when a handle failed for a reason that may pass, such as the
         // rate limit or a lost connection, so the next draw tries it again.
         let retry = false
+        let read = 0
         for (const handle of handles) {
             try {
-                summaries.push((await loadSolved(handle)).summary)
+                const { summary, failure } = await loadSolved(handle, { fresh })
+                summaries.push(summary)
                 loaded.push(handle)
+                if (failure) throw failure
+                read++
             } catch (error) {
                 console.error(error)
                 errors.push(error instanceof HandleError ? error.message : errorText(error))
@@ -559,7 +566,7 @@ function loadSkips() {
         // How many loads of these handles in a row have failed, so draws
         // stop waiting on a Codeforces that keeps failing.
         const failures = retry ? (skipState.key === key ? skipState.failures : 0) + 1 : 0
-        return { key, handles, loaded, summaries, errors, retry, failures, loadedAt: Date.now() }
+        return { key, handles, loaded, summaries, read, errors, retry, failures, loadedAt: Date.now() }
     })()
     skipLoading = loadingNow
     skipLoadingKey = key
@@ -1191,8 +1198,9 @@ const practiceHost = {
     filter: () => readFilter(),
     handles: () => byId("handles").value,
     solvedByHandles: async () => {
-        const { summaries, errors } = await loadSkips()
-        if (!summaries.length && errors.length) throw new HandleError(errors.join(" "))
+        // Asked after solving something, so the copies kept for the draws are too old.
+        const { summaries, read, errors } = await loadSkips({ fresh: true })
+        if (!read && errors.length) throw new HandleError(errors.join(" "))
         return skipLib.makeSkip(summaries, { starts: contestStarts ?? undefined })
     },
     noneText,

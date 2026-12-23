@@ -467,12 +467,13 @@ export const mountPractice = (host) => {
     })
     byId("setActions").append(" ", untickAll)
 
-    // What the handles have solved is read as for a draw, and the set's
-    // problems among them are ticked.
+    // What the handles have solved by now is read from Codeforces, and the
+    // set's problems among them are ticked.
     byId("checkSubmissions").addEventListener("click", async () => {
         const button = byId("checkSubmissions")
         const focused = document.activeElement === button
         button.disabled = true
+        byId("setStatus").textContent = fill(text.loadingHandles, { handles: parseHandles(host.handles()).handles.join(", ") })
         try {
             // Another set may have been opened while the handles were read, so
             // the set to tick is the one on screen once they are.

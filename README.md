@@ -37,7 +37,9 @@ skipping the ones you have already solved.
   ones this browser remembers. The pool is the problems of contests that began before the UTC
   day did, so a contest that appears in the list during the day does not
   change the pick, and a problem that one visitor's copy of the list lacks
-  changes it only when that problem is the pick. It does not change the draws, which keep their own rounds.
+  changes it only when that problem is the pick. Solving it does not put another
+  in its place: the same settings keep the day's problem in this browser. It
+  does not change the draws, which keep their own rounds.
 - Counts the UTC days in a row the problem of the day was opened, shown beside
   its date. The count is kept in this browser only; a day missed starts it
   again at one.
@@ -70,8 +72,9 @@ skipping the ones you have already solved.
   and "Time is up" is read out once. "Pause timer" stops the countdown and
   "Resume timer" starts it again; the time paused is not spent.
 - Ticks the problems of a set as done, kept per set in the browser; "Check
-  my submissions" ticks the ones the typed handles have solved, and "Untick
-  all" clears the set's ticks. A problem that does not suit can be replaced
+  my submissions" asks Codeforces what the typed handles have solved by now
+  and ticks those, and "Untick all" clears the set's ticks. A problem that
+  does not suit can be replaced
   with the one nearest its rating that the set does not have, from a contest
   the rest of the set does not use and from the same settings; the ticks and
   the timer stay with the set. "Copy as Markdown" copies the set as a Markdown
@@ -152,8 +155,9 @@ copy is used straight away while a fresh one loads, and "Refresh" at the
 bottom fetches it on demand. A copy that does not read back, or holds no
 problems, is fetched again. For each handle to skip, `user.status`, in
 the same language, is boiled down to the problems it solved and tried,
-and kept for ten minutes. What the submissions older than a day add up to is
-kept with it, so a refresh asks for the 300 newest submissions only (about
+and kept for ten minutes ("Check my submissions" asks again whatever its
+age). What the submissions older than a day add up to is kept with it, so a
+refresh asks for the 300 newest submissions only (about
 15 KB instead of 240 to 500 KB) and adds them; the whole history is read again
 when nothing is kept, when the newest 300 do not reach back to the part that
 was, and every three days. In a tab left open longer, either is fetched

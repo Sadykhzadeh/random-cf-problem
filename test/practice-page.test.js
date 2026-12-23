@@ -70,6 +70,24 @@ test("Check my submissions ticks what the handles have solved", async () => {
     assert.equal(boxes(page)[0].checked, false)
 })
 
+test("Check my submissions finds what was solved since the submissions were last read, and says when it cannot", async () => {
+    const result = []
+    let answer = () => ({ status: "OK", result })
+    const page = await openSet("?set=1520F2,4A&skip=tourist", { answers: { "user.status": () => answer() } })
+    await until(() => page.byId("handlesStatus").textContent === "Skipping 0 problems solved by tourist.")
+    result.unshift({ problem: PROBLEMS[0], verdict: "OK", creationTimeSeconds: Math.floor(Date.now() / 1000) })
+    page.byId("checkSubmissions").click()
+    assert.equal(status(page), "Loading the submissions of tourist...")
+    await until(() => status(page) === "Ticked 1 problem the handles have solved.")
+    assert.deepEqual(boxes(page).map((box) => box.checked), [false, true])
+    assert.match(page.calls.at(-1), /user\.status.*count=300/, "only the newest are asked for")
+
+    answer = offline
+    page.byId("checkSubmissions").click()
+    await until(() => status(page) === strings.networkError)
+    assert.equal(page.byId("handlesStatus").textContent, `Skipping 1 problem solved by tourist. ${strings.networkError}`, "the draws go on skipping")
+})
+
 test("a progress file brings its ticks to the set on screen, and one that is not such a file is refused", async () => {
     const page = await openSet("?set=1520F2,4A")
     const load = (text) => {

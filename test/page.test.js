@@ -121,6 +121,23 @@ test("opening a bare link to the problem of the day leaves the remembered settin
     assert.equal(page.read("settings").max, "")
 })
 
+test("the problem of the day stays the same once the handle has solved it, and other settings have their own", async () => {
+    const solved = []
+    const answers = { "user.status": () => ({ status: "OK", result: solved }) }
+    const first = await openPage("?skip=tourist&daily=1", { answers })
+    await until(() => !first.byId("dailyMark").hidden)
+    const link = drawn(first).href
+    solved.push({ problem: PROBLEMS.find(({ contestId }) => link.includes(`/${contestId}/`)), verdict: "OK", creationTimeSeconds: 1 })
+
+    const again = await openPage("?skip=tourist&daily=1&hide=1", { store: first.store, answers })
+    await until(() => !again.byId("dailyMark").hidden)
+    assert.equal(drawn(again).href, link)
+    assert.match(again.byId("dailyMark").textContent, /Streak: 1 day/)
+    const other = await openPage("?skip=tourist&daily=1&max=3000", { store: first.store, answers })
+    await until(() => !other.byId("dailyMark").hidden)
+    assert.notEqual(drawn(other).href, link)
+})
+
 test("contest dates that fail to load are reported only while the settings still need them", async () => {
     const dates = held(offline)
     const page = await openPage("", { answers: { "contest.list": dates.answer } })

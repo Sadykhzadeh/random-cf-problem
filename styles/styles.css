@@ -95,6 +95,12 @@ a {
     outline-offset: 2px
 }
 
+/* A rule that sets display, as the touch sizes below do for buttons, would
+   otherwise show what is hidden. */
+[hidden] {
+    display: none !important
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;
