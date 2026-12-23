@@ -292,9 +292,13 @@ export const solvedLoader = ({ lang, request, openCache, folder, failure, renewe
 
     openCache().then((cache) => pruneSolved(cache, folder)).catch(() => {})
 
-    return async (handle) => {
+    // With `fresh`, what is kept does not answer in place of Codeforces: it only
+    // makes the request a small one. When that fails, the kept summary comes with
+    // the `failure`.
+    return async (handle, { fresh = false } = {}) => {
         const saved = await readSaved(handle)
         if (!saved) return fetchSolved(handle)
+        if (fresh) return fetchSolved(handle, saved).catch((failure) => ({ ...saved, failure }))
         const key = handle.toLowerCase()
         if (isStale(saved.savedAt, Date.now(), SOLVED_FRESH_FOR) && !refreshing.has(key)) {
             refreshing.add(key)
