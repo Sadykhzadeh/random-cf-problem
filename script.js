@@ -417,16 +417,19 @@ async function showDaily() {
     drawStarted = true
     showMessage(text.searching)
     try {
-        const { todaysProblem, streakAfter } = await import("./modules/daily.js")
+        const { keptPick, todaysProblem, streakAfter } = await import("./modules/daily.js")
+        // What the day's problem is picked by; hiding its topics is not part of it.
+        const settings = () => writeParams({ ...currentSettings(), hide: false })
         await todaysProblem({
             prepare: () => readyProblems(report),
+            kept: (problems, day) => keptPick(readStored(DAILY_KEY), problems, day, settings()),
             starts: loadContestStarts,
             filter: readFilter,
             none: (settings) => report(noneText(settings)),
             show: (problem, day) => {
                 if (!isLatest()) return
                 const streak = streakAfter(readStored(DAILY_KEY), day)
-                saveStored(DAILY_KEY, streak)
+                saveStored(DAILY_KEY, { ...streak, pick: { day, settings: settings(), key: problemKey(problem) } })
                 showProblem(problem, day, streak.count)
             },
         })

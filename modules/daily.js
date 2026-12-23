@@ -60,6 +60,15 @@ export const streakAfter = (stored, day) => {
     return { last: day, count: last === yesterday && count ? count + 1 : 1 }
 }
 
+// The problem already shown as the problem of `day` for the same `settings`, or
+// undefined. The settings' pool leaves out what the handles have solved, so
+// solving the problem would otherwise put another in its place the same day.
+export const keptPick = (stored, problems, day, settings) => {
+    const pick = stored?.pick
+    if (pick?.day !== day || pick.settings !== settings) return undefined
+    return problems.find((problem) => problemKey(problem) === pick.key)
+}
+
 // The UTC day's first second, in seconds, as contest.list counts start times.
 export const dayStartSeconds = (day) => Date.parse(`${day}T00:00:00Z`) / 1000
 
@@ -75,11 +84,14 @@ export const dailyPool = (problems, starts, day) => {
 }
 
 // Shows the problem of the day through the page's own functions: `prepare`
-// resolves the list, `starts` the contest start times, `filter` gives the
-// settings, `none` says when nothing is left, and `show` puts the problem and
-// its day on screen.
-export const todaysProblem = async ({ prepare, starts, filter, none, show }) => {
+// resolves the list, `kept` gives the problem already shown for a day, `starts`
+// the contest start times, `filter` the settings, `none` says when nothing is
+// left, and `show` puts the problem and its day on screen.
+export const todaysProblem = async ({ prepare, kept = () => undefined, starts, filter, none, show }) => {
     const all = await prepare()
+    const today = dayKey(Date.now())
+    const again = kept(all, today)
+    if (again) return show(again, today)
     const contests = await starts()
     const settings = filter()
     const day = dayKey(Date.now())

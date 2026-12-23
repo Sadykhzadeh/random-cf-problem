@@ -37,7 +37,9 @@ skipping the ones you have already solved.
   ones this browser remembers. The pool is the problems of contests that began before the UTC
   day did, so a contest that appears in the list during the day does not
   change the pick, and a problem that one visitor's copy of the list lacks
-  changes it only when that problem is the pick. It does not change the draws, which keep their own rounds.
+  changes it only when that problem is the pick. Solving it does not put another
+  in its place: the same settings keep the day's problem in this browser. It
+  does not change the draws, which keep their own rounds.
 - Counts the UTC days in a row the problem of the day was opened, shown beside
   its date. The count is kept in this browser only; a day missed starts it
   again at one.
